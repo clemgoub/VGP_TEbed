@@ -1,0 +1,373 @@
+# Implementation brief: summary lanes v2 (segmented + element-merged, 3 lanes each)
+
+Status: ready to implement. Written 2026-11-19 from the analysis project; the
+implementer is Claude Code working in this repo. Reference cartoon:
+`docs/summary_track_current_vs_target.png` (panel b = current code, panel c =
+segmented target).
+
+## 1. What changes, in one paragraph
+
+The single pooled, element-merged `repeatSummary` track is replaced by **six
+summary tracks**: two designs x three lanes. The lanes are **combined**, **TE
+tools** and **tandem tools**. Design A (**segments**, new) emits a feature
+wherever the set of the lane's supporting tools changes, labelled with the tool
+count and coloured by count. Design B (**elements**, existing) is the current
+`merge_for_display` -> `core_runs` -> `build_summary_bed` path, unchanged in
+algorithm but run once per lane instead of once over all tools. Per-tool detail
+tracks, the bigWig signals and `toolUnique` are out of scope and stay as they
+are.
+
+## 2. Decisions
+
+Settled by the user:
+
+| | Decision |
+|---|---|
+| S1 | Keep both designs; each is built as 3 lanes: combined, TE, tandem. |
+| S2 | Segments: cut wherever the lane's supporting-tool set changes, even inside one locus (slide example 1\|4\|3\|2). Gaps stay empty. |
+| S3 | Segment label = tool count; colour = count, light to dark blue. Nothing filtered: a 1-tool segment is drawn at the same height as a 4-tool one. |
+| S4 | Click/hover reads `k of N eligible tools · agree to <depth>`, N = eligible tools of the lane. Disagreement is displayed, never resolved away. |
+| S5 | WindowMasker is excluded from class-agreement counts (it already abstains: every WM row maps to bare `repeat`). |
+| S6 | Per-tool detail tracks unchanged. |
+
+Still open. Implement the **default** and make each switchable from config
+(no code change needed to flip it later):
+
+| | Question | Default | Evidence (black goby, `work/segments.parquet`) |
+|---|---|---|---|
+| D1 | Does WindowMasker count toward support in the combined lane? | **No.** WM stays as a per-tool track only. | Combined lane features: 12.27 M with WM vs 5.05 M without (x2.4). |
+| D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | not measured |
+| D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask only.** Adjacent runs with the same lane mask are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). |
+| D4 | Slivers of 20 bp or less in the segment design? | **Kept**, which is the point of the design. `--sliver` applies to the element design only. | 41 % of combined (no WM) and TE segments are 20 bp or less. |
+
+Feature counts per lane (bitmask-only segmentation, goby, 10-tool build of
+2026-08-26). The current pooled element track has 3,478,259 features.
+
+| lane | tools | bp (Mb) | segments (mask only) | segments (mask + class) | median len (bp) |
+|---|---|---|---|---|---|
+| combined, no WM (default) | 9 | 472.6 | 5,045,621 | 5,816,280 | 32 |
+| combined, all 10 | 10 | 514.4 | 12,271,109 | 13,029,816 | 21 |
+| TE | 6 | 440.0 | 4,460,869 | 5,249,344 | 35 |
+| tandem | 3 | 101.2 | 461,020 | 461,020 | 40 |
+
+## 3. Lane configuration (new file `config/lanes.tsv`)
+
+The file is tab-separated. The block below is aligned with spaces so it can be
+read here; do not copy it as is, because `long_label` contains spaces.
+
+```
+lane_id   short_label        long_label                                         tools
+combined  Repeat support     All tools (WindowMasker excluded): support per tool-set segment   rm2,edta,pantera,fastltr,fastan,ltrdenovo,satellome,trf,repet
+te        TE tool support    TE tools: support per tool-set segment             rm2,edta,pantera,fastltr,ltrdenovo,repet
+tandem    Tandem support     Tandem tools: support per tool-set segment         fastan,satellome,trf
+```
+
+* Tools listed but not run on an assembly are dropped from that lane for that
+  build (`ran` is decided by `--bed`, as now). A lane with no ran tools is still
+  written as an empty bigBed, because contribTracks requires identical
+  filenames across assembly directories.
+* D1 is flipped by adding `windowmasker` to the combined row; D2 by moving tools
+  between rows. Validate at load: every tool_id exists in `tools.tsv`. Write the
+  ran tools that belong to no lane to the build log as an information line,
+  not a warning: WindowMasker is in no lane under the D1 default, so a warning
+  would appear on every default build.
+* Add `--lanes` to `vgptrack build` (default `config/lanes.tsv`).
+
+## 4. Pipeline (`vgptrack/cli.py::build`)
+
+Keep the existing all-tool segmentation: it feeds `segments.parquet`, the
+bigWig signals, the divergence heat track and `toolUnique`. Then, per lane:
+
+```python
+lane_tools = ran.subset(lane.tools & set(ran.ids))       # subset PRESERVES bits
+seg_l = segment.segment_all(hits[hits.tool_id.isin(lane_tools.ids)],
+                            lane_tools, reg, sizes,
+                            conflict_depth_threshold=args.conflict_threshold)
+seg_l = segment.add_eligibility(seg_l, lane_tools, reg)
+seg_l.to_parquet(f"{work}/segments_{lane}.parquet")
+# design A
+bedA = summary.build_segment_bed(seg_l, lane, lane_tools, reg, palette)
+# design B (existing code, per lane)
+elem = summary.merge_for_display(seg_l, sliver_bp=args.sliver)
+ts, te = summary.core_runs(seg_l, elem)
+bedB = summary.build_summary_bed(elem, lane_tools, reg, palette, thick=(ts, te))
+```
+
+Why re-segment per lane rather than project the combined segmentation:
+`mean_div` is pooled across tools at segmentation time (`div_sum/div_n` are not
+stored per tool), so a projected lane would report divergence contaminated by
+tools outside the lane. Agreement and eligibility must also be lane-pure.
+Re-segmentation guarantees both. (The hits frame carries `tool_id`, set in
+`ingest.py:140`; `segment_sequence` already filters on it per tool at
+`segment.py:155`, so filtering hits is an optimisation, not a requirement.)
+
+Cost: three extra `segment_all` passes. Run them sequentially and free each
+lane's frame after writing, to bound peak RAM (the all-tool parquet alone
+loads at about 3 GB RSS). Report wall time per lane in the build log. If the
+total build time becomes a problem, raise it rather than switching to
+projection silently.
+
+`core_runs` has its own `sliver_bp` argument (default 20), and the current
+call at `cli.py:99` does not pass `--sliver` to it. The snippet above copies
+that call. Pass `sliver_bp=args.sliver` in the per-lane call unless the user
+says the fixed 20 bp is intended.
+
+`summary.set_tool_bits` is module-global; set it per lane or pass bits
+explicitly, so a lane's `supportingTools` can only name that lane's tools.
+
+## 5. Design A: segment bigBed
+
+### 5.1 Output files and names
+
+| file | track name |
+|---|---|
+| `repeatSegCombined.bb` | `repeatSegCombined` |
+| `repeatSegTE.bb` | `repeatSegTE` |
+| `repeatSegTandem.bb` | `repeatSegTandem` |
+
+### 5.2 Format: `bigBed 9 +` (new autoSql `SEGMENT_AS` in `summary.py`)
+
+| field | value |
+|---|---|
+| chrom, chromStart, chromEnd | the coalesced segment (section 5.3) |
+| name | `str(nSupport)`, e.g. `3`. This is the on-screen label. |
+| score | `round(1000 * nSupport / n_lane_tools_ran)` |
+| strand | `.` |
+| thickStart, thickEnd | chromStart, chromEnd (always full height: S3) |
+| itemRgb | absolute-count blue ramp (section 5.4) |
+| nSupport | popcount of the lane mask |
+| nEligible | from `add_eligibility` on the lane (already unions the observed mask, so nSupport <= nEligible) |
+| supportingTools | lane tools present, comma-separated, in manifest order |
+| perToolClass | `tool:class` for each supporting tool (distinct classes joined with `/` when folded, see 5.3) |
+| consensusClass | consensus path |
+| agreement | depth name (`LEVEL_NAMES`) |
+| conflict | level of first disagreement, or `none` |
+| meanDivergence | length-weighted over the coalesced run, or `not reported` |
+| mouseOver | section 5.5 |
+
+### 5.3 Coalescing rule (D3 default)
+
+After `segment_all` (whose `_encode_runs` also splits on class, vote and
+evidence changes), merge **adjacent** rows (same chrom, end == next start)
+whose lane `mask` is identical. Nothing else is a merge key. Inside a
+coalesced run:
+
+* `agree_depth` = minimum over sub-runs; `conflict_depth` = shallowest
+  conflict present (the same "honest summary" rule as `merge_for_display`).
+* `consensus_path` truncated to `agree_depth`.
+* `perToolClass` lists each tool's distinct classes in genomic order.
+* `nEligible` = length-weighted mode (as in `merge_for_display`).
+* `mean_div` = length-weighted mean of non-NaN sub-runs.
+
+Implement as `summary.coalesce_by_mask(seg_l, mode="mask")`, with
+`mode="mask+class"` returning `seg_l` unchanged (the D3 alternative).
+Expose it as `--segment-split {mask,mask+class}`.
+
+### 5.4 Colour ramp
+
+The same count has the same colour in every lane. ColorBrewer Blues, darkest
+end, starting light enough to be visible on white:
+
+| nSupport | 1 | 2 | 3 | 4 | 5 | 6 | 7+ |
+|---|---|---|---|---|---|---|---|
+| itemRgb | 198,219,239 | 158,202,225 | 107,174,214 | 66,146,198 | 33,113,181 | 8,81,156 | 8,48,107 |
+
+Put the ramp in `config/palette.tsv` (or a new `config/support_ramp.tsv`)
+rather than hard-coding it. Write the ramp into the hub documentation page as
+a legend.
+
+### 5.5 mouseOver
+
+One line, fields in this order:
+
+```
+{k} of {N} eligible {lane-noun} tools · {agreement clause} | {perToolClass} | div {x}%
+```
+
+* lane-noun: `TE` / `tandem` / empty for combined.
+* agreement clause:
+  * 2 or more classifiers, no conflict -> `agree to {depth}`
+  * conflict -> `disagree at {level}` (for example `disagree at TE vs tandem`)
+  * exactly 1 classifier -> `single classification ({tool}: {class})`
+  * 0 classifiers -> `unclassified`
+  * a tool whose class vote `resolve_agreement` leaves out because the locus
+    is outside its scope is not a classifier here. The clause names it at the
+    end: `; not counted, outside scope: {tools}`. Its class stays in
+    `perToolClass`.
+* Examples from the cartoon:
+  * `3 of 4 eligible TE tools · agree to superfamily | rm2:LTR/Gypsy, pantera:LTR/Gypsy, edta:LTR/Gypsy`
+  * `3 of 5 eligible tools · agree to superfamily; not counted, outside scope: fastan | rm2:LTR/Gypsy, pantera:LTR/Gypsy, fastan:tandem`
+  * `2 of 2 eligible TE tools · disagree at TE vs tandem | rm2:tandem/simple, pantera:LTR/Gypsy`
+    (two homology tools; not part of the cartoon)
+  * `1 of 3 eligible TE tools · single classification (pantera: DNA/hAT) | pantera:DNA/hAT`
+
+## 6. Design B: element bigBeds per lane
+
+| file | track name |
+|---|---|
+| `repeatElemCombined.bb` | `repeatElemCombined` |
+| `repeatElemTE.bb` | `repeatElemTE` |
+| `repeatElemTandem.bb` | `repeatElemTandem` |
+
+Same `SUMMARY_AS` and the same code path as today, fed `seg_l` and
+`lane_tools`. Two expected behaviour changes, which are improvements and not
+regressions:
+
+* The artificial `TE vs tandem` conflict elements disappear from the tandem
+  lane, where no tool emits a TE class. In the TE lane most of them probably
+  disappear, but under the D2 default some can remain: an rm2 or pantera call
+  of Simple_repeat / Satellite stays in the TE lane and can overlap a TE call
+  from another TE-lane tool. This is inferred from the lane definitions and
+  has not been measured. Count the `TE vs tandem` elements per lane in the
+  acceptance run (section 10). They remain in the combined lane, which is by
+  design.
+* The flag `only {ne} of {n_ran} tools can call this class` must use the
+  lane's ran-tool count, not the global one. `build_summary_bed` already
+  computes `n_ran` from its `tools` argument (`summary.py:452`), so passing
+  `lane_tools` gives the lane count without a code change. Assert it in the
+  tests.
+
+`repeatSummary.bb` is retired. Update every reference (line numbers are those
+of the working tree, including the staged changes listed in section 12):
+
+* `vgptrack/cli.py:104-121` (autoSql file, BED, bigBed and the `basesCovered`
+  check; the per-lane loop of section 4 replaces this block)
+* `vgptrack/summary.py:1` (module docstring) and `:37` (`table repeatSummary`
+  in `SUMMARY_AS`; the three element tracks share this autoSql, so rename the
+  table, for example to `repeatElements`)
+* `vgptrack/bigfiles.py:4` (docstring)
+* `vgptrack/hub.py:100-102`
+* `vgptrack/igvsession.py:24`
+* `scripts/hubspace_upload.sh:56` (probe URL)
+* `README.md:52`
+* `docs/SPECIFICATION.md:36,216`
+
+## 7. Hub (`hub.py::write_trackdb`, `write_docs`; `igvsession.py`)
+
+Under the existing `repeatConsensus` superTrack, replace `track repeatSummary`
+with two composites:
+
+```
+track repeatSegments          compositeTrack on, type bigBed 9 +
+    shortLabel Repeat support segments
+    longLabel  One feature per change of supporting-tool set; label = tool count
+    subtracks: repeatSegCombined (pack), repeatSegTE (hide), repeatSegTandem (hide)
+    itemRgb on; mouseOverField mouseOver; searchIndex name is NOT useful here (name = count), so drop extra_index for these
+track repeatElements          compositeTrack on, type bigBed 12 +
+    shortLabel Repeat elements (merged)
+    longLabel  Compact view: adjacent compatible segments merged into elements; thick = all eligible tools agree
+    subtracks: repeatElemCombined (dense), repeatElemTE (hide), repeatElemTandem (hide)
+```
+
+Default visibility: segments combined `pack`, element combined `dense`, the
+four scope lanes `hide`. Keep the `bed_to_bigbed(..., extra_index=["name"])`
+call for the element tracks only. Update the IGV session to the same six
+tracks with the same default visibility. Update the generated
+`documentation.html` (via `write_docs`): one section per design, the colour
+ramp legend, the lane definitions copied from `lanes.tsv`, and the D1-D4
+settings used for this build.
+
+## 8. Checks (fail the build, like the existing `basesCovered` check)
+
+For every lane:
+
+1. bigBed `basesCovered` (segments) == `basesCovered` (elements) == covered bp
+   of `seg_l`.
+2. Segments, mask mode: no two adjacent features (end == next start, same
+   chrom) share the same `supportingTools`. Every boundary is a mask change.
+3. `1 <= nSupport <= nEligible`, and `nSupport == len(supportingTools)`.
+4. `supportingTools` contains only the lane's tools; WindowMasker never
+   appears in a lane that excludes it.
+5. Union of TE and tandem lane coverage <= combined lane coverage (equality
+   when D2 = by tool and every ran tool is in a scope lane).
+
+## 9. Tests (new `tests/test_lanes.py`, pytest)
+
+pytest is not installed in the current environment (`import pytest` fails),
+and `tests/` holds only `data/`. Install pytest before writing the tests.
+
+**Cartoon fixture.** Units are 100 bp; one chrom `chrT` of 10,000 bp. Tools
+ran: rm2, pantera, edta, ltrdenovo, fastan. Hits:
+
+| tool | start | end | class |
+|---|---|---|---|
+| rm2 | 500 | 4500 | LTR/Gypsy |
+| pantera | 1000 | 4500 | LTR/Gypsy |
+| pantera | 6000 | 7200 | DNA/hAT |
+| edta | 1000 | 3800 | LTR/Gypsy |
+| ltrdenovo | 1000 | 3000 | LTR (order only) |
+| fastan | 4200 | 5000 | Satellite |
+
+Expected:
+
+| track | features (start-end:count) |
+|---|---|
+| repeatSegTE | 500-1000:1, 1000-3000:4, 3000-3800:3, 3800-4500:2, 6000-7200:1 |
+| repeatSegTandem | 4200-5000:1 |
+| repeatSegCombined | 500-1000:1, 1000-3000:4, 3000-3800:3, 3800-4200:2, 4200-4500:3, 4500-5000:1, 6000-7200:1 |
+| repeatElemCombined | 3 elements: 500-4500 (thick 1000-3000), 4500-5000 (empty core), 6000-7200 (empty core) |
+| repeatElemTE | 2 elements: 500-4500 (thick 1000-3000), 6000-7200 (empty core) |
+| repeatElemTandem | 1 element: 4200-5000 |
+
+Plus hover strings: 3000-3800 in TE = `3 of 4 eligible TE tools · agree to
+superfamily`; 4200-4500 in combined starts `3 of 5 eligible tools · agree to
+superfamily; not counted, outside scope: fastan`; 6000-7200 in TE starts
+`1 of 3 eligible TE tools`.
+
+The combined-lane expectations above were corrected on 2026-11-19 after
+running the fixture through the code. The first version of this brief, and
+panel c of the cartoon, expected a `TE vs tandem` conflict at 4200-4500 and
+four combined elements. The code records no conflict there: fastan is a
+tandem-scope tool, rm2 and pantera place the locus outside its scope, and
+`resolve_agreement` leaves its class vote out (see "Scope-gated
+classification votes" in `docs/DESIGN_NOTES.md`). The user chose to keep the
+gating and change the expectation. The cartoon image has not been redrawn.
+
+**Regression.** Run `simulate.py` scenarios (`jitter`, `unique`,
+`classconflict`, `tandem`, `ltronly`) through the build with the default
+lanes and assert the section 8 checks.
+
+## 10. Real-data acceptance (black goby, GCA_951799975.1)
+
+Rebuild with all 10 inputs, then report back to the analysis project:
+
+* features, bigBed size (MB) and build wall time per track;
+* the section 8 checks passing;
+* the number of `TE vs tandem` conflict elements in each element lane
+  (section 6);
+* feature counts compared with the section 2 table (combined about 5.05 M,
+  TE about 4.46 M, tandem about 0.46 M in mask mode);
+* a browser smoke test in IGV (session) and on hubSpace: load time at a
+  10 kb and a 1 Mb window for `repeatSegCombined`.
+
+If `repeatSegCombined.bb` makes 1 Mb windows unusable, raise it. The
+candidate fix is a coarser zoom summary or a `maxWindowToDraw`, not merging:
+merging is design B's job.
+
+## 11. Documentation
+
+* `docs/SPECIFICATION.md` section 3 ("The unit of display: the element"):
+  rewrite as two units, the **segment** (primary, evidence view) and the
+  **element** (compact view), with the lane model and the D1-D4 settings.
+  Update the file table (line 36) and the track schema (line 216 onward) for
+  six files. Line 36 currently says `bigBed 12+11` and line 216 says
+  `bigBed 12+12`; take the extra-field count from `SUMMARY_AS` and use it in
+  both places.
+* `README.md` track table.
+* `docs/DESIGN_NOTES.md`: one entry recording why both designs exist.
+
+## 12. Repo hygiene
+
+* Work on a branch (`summary-lanes`). The working tree currently has staged
+  changes to `vgptrack/cli.py`, `vgptrack/hub.py` and
+  `scripts/hubspace_upload.sh`, plus unstaged changes to `config/class_map.tsv`,
+  `docs/REPORT.md` and `report/`. These are not part of this brief. Commit or
+  stash them with the user's agreement first; do not fold them into this
+  change.
+* Do not reorder `config/tools.tsv`: row order is the bitmask.
+
+## 13. Out of scope
+
+Per-tool tracks, bigWig signals, `toolUnique`, divergence heat, ingestion of
+Pantera / FastLTR `.out` from GenomeArk, Dfam/Repbase classification
+homogenisation, and multi-species builds.

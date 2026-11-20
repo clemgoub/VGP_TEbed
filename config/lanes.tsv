@@ -1,0 +1,26 @@
+# Summary lanes: which tools each of the summary tracks counts.
+#
+# Every lane is built twice: as segments (repeatSeg<track_suffix>.bb) and as
+# merged elements (repeatElem<track_suffix>.bb). A lane sees only the tools in
+# its `tools` column, so its support counts, eligible counts, agreement and
+# divergence come from those tools alone.
+#
+# COLUMNS (tab-separated)
+#   lane_id       Stable key, used in work/segments_<lane_id>.parquet.
+#   track_suffix  Appended to repeatSeg / repeatElem to name the track and its
+#                 file. Do not rename after a hub is published.
+#   noun          Word placed before "tools" in the hover text ("3 of 4
+#                 eligible TE tools"). Leave empty for the all-tool lane.
+#   short_label   Browser label of the segment track (UCSC caps ~17 chars).
+#   long_label    Browser long label of the segment track.
+#   tools         Comma-separated tool_ids from tools.tsv. A tool listed here
+#                 that did not run on an assembly is dropped for that build.
+#
+# WindowMasker is in no lane by default: it stays a per-tool track. To count it
+# in the combined lane, add `windowmasker` to that row. To move a tool between
+# the TE and tandem lanes, move its id between those rows.
+#
+lane_id	track_suffix	noun	short_label	long_label	tools
+combined	Combined		Repeat support	All tools (WindowMasker excluded): support per tool-set segment	rm2,edta,pantera,fastltr,fastan,ltrdenovo,satellome,trf,repet
+te	TE	TE	TE tool support	TE tools: support per tool-set segment	rm2,edta,pantera,fastltr,ltrdenovo,repet
+tandem	Tandem	tandem	Tandem support	Tandem tools: support per tool-set segment	fastan,satellome,trf

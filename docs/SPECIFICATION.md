@@ -33,7 +33,12 @@ documentation.html
 GCA_951799975.1/
     trackDb.txt
     documentation.html
-    repeatSummary.bb          bigBed 12+11
+    repeatSegCombined.bb      bigBed 9+9    segments, combined lane
+    repeatSegTE.bb            bigBed 9+9    segments, TE lane
+    repeatSegTandem.bb        bigBed 9+9    segments, tandem lane
+    repeatElemCombined.bb     bigBed 12+12  merged elements, combined lane
+    repeatElemTE.bb           bigBed 12+12  merged elements, TE lane
+    repeatElemTandem.bb       bigBed 12+12  merged elements, tandem lane
     repeatSupport.bw          bigWig
     repeatSupportFrac.bw      bigWig
     repeatDivergence.bw       bigWig
@@ -60,21 +65,78 @@ must not erase the first.
 
 ---
 
-## 3. The unit of display: the element
+## 3. The units of display: segments and elements
 
 The pipeline computes per-base state, then run-length encodes it into
-**segments** — maximal runs of bases with identical tool support, identical
-consensus class, and identical conflict state. On the black goby this yields
-4.31 M segments over 431.3 Mb.
+**segments**: maximal runs of bases with identical tool support, identical
+per-tool class and identical evidence type.
 
-Segments are too fine to browse: the median is 42 bp, because adjacent segments
-usually differ only in *which* tools cover them. That fragmentation is
-**boundary disagreement**, which is signal, not noise.
+The summary is drawn from these segments in two ways, the **segment** tracks
+and the **element** tracks. Both are built once per **lane**.
 
-So the display feature is the **element**: a maximal run of adjacent covered
-bases whose consensus classification stays compatible and whose conflict state
-does not change. 1.92 M elements, median 116 bp. Boundary disagreement is
-absorbed into the element and re-expressed as BED12 geometry:
+### Lanes
+
+A lane is a named subset of the tools, defined in `config/lanes.tsv`. The
+default table has three:
+
+| Lane | Tools | Tracks |
+|---|---|---|
+| combined | every tool except WindowMasker | `repeatSegCombined`, `repeatElemCombined` |
+| TE | rm2, edta, pantera, fastltr, ltrdenovo, repet | `repeatSegTE`, `repeatElemTE` |
+| tandem | fastan, satellome, trf | `repeatSegTandem`, `repeatElemTandem` |
+
+Each lane is segmented again from the hits of its own tools. Its support
+count, eligible count, agreement and mean divergence therefore come from those
+tools alone. Projecting the all-tool segmentation onto a lane would not give
+this, because mean divergence is averaged across tools when the segments are
+built.
+
+A tool listed in a lane that did not run on an assembly is dropped from the
+lane for that build. A lane with no tool that ran still gets its two files,
+empty (rule 1 of section 2).
+
+The lanes have four settings. Each has a default and can be changed without
+editing code:
+
+| Setting | Default | How to change it |
+|---|---|---|
+| Does WindowMasker count in the combined lane? | No. It keeps its per-tool track and still counts in the `repeatSupport` signals and in `toolUnique`. | Add `windowmasker` to the combined row of `lanes.tsv`. |
+| Where do RepeatModeler2 and Pantera calls of simple repeats and satellites go? | A tool belongs to a lane as a whole, so these calls stay in the TE lane. Where one overlaps a TE call from another TE-lane tool, the TE lane reports a `TE vs tandem` disagreement. | Move tool ids between rows of `lanes.tsv`. |
+| Where do segment tracks cut? | Only where the set of supporting tools changes. | `--segment-split mask+class` also cuts where a tool's class changes. |
+| Are segments of 20 bp or less kept? | Kept in the segment tracks. Absorbed in the element tracks. | `--sliver` sets the element threshold. |
+
+### The segment: the evidence view
+
+A segment feature starts wherever the lane's set of supporting tools changes,
+even inside one repeat. A locus covered by one, then four, then three, then
+two tools is drawn as four features labelled `1`, `4`, `3`, `2`. Bases that no
+tool of the lane calls are left empty.
+
+The label is the number of supporting tools and the colour follows the same
+number, light to dark blue (`config/support_ramp.tsv`). The same count has the
+same colour in every lane. Nothing is filtered: a one-tool segment is drawn at
+the same height as a four-tool one, and segments of a few bases are kept,
+because they are where two tools place a boundary differently.
+
+`segment_all` also cuts where a tool's class, vote or evidence changes. In the
+default `mask` mode those cuts are removed: adjacent runs with the same tool
+set are joined. The joined run takes these values:
+
+| Value | Rule inside a joined run |
+|---|---|
+| agreement depth | shallowest of the sub-runs, lowered to the depth of the classification the sub-runs share |
+| conflict | shallowest conflict present |
+| consensus class | the shared classification, cut to the agreement depth |
+| eligible tools | length-weighted mode |
+| mean divergence | length-weighted mean of the sub-runs that have a value |
+| per-tool class | each tool's distinct classes in genomic order, joined with ` > ` |
+
+### The element: the compact view
+
+The **element** is a maximal run of adjacent covered bases whose consensus
+classification stays compatible and whose conflict state does not change.
+Segments that differ only in *which* tools cover them are merged, and that
+boundary disagreement is re-expressed as BED12 geometry:
 
 | Geometry | Meaning |
 |---|---|
@@ -96,13 +158,27 @@ Two guards keep elements honest:
   a truncated consensus path is a prefix of a longer one, so a conflicted stretch
   would absorb a clean neighbouring element and poison its classification.
 
-**No bases are lost.** The element table's total covered bases equals the
-segmentation's exactly (431,250,929 bp), and this is asserted at build time —
-the CLI aborts if the summary bigBed's `basesCovered` disagrees with the
-segmentation.
+The element algorithm is the one the former single `repeatSummary` track
+used. It now runs once per lane on that lane's tools.
 
-Full per-base resolution remains available in the three bigWig signals, which
-are **not** display-merged.
+### Build-time checks
+
+The CLI aborts if any of these fails, for any lane:
+
+1. The segment bigBed, the element bigBed and the lane segmentation cover the
+   same number of bases (`basesCovered`). No bases are lost or invented by
+   joining or merging.
+2. In `mask` mode, no two adjacent segment features name the same supporting
+   tools.
+3. `1 <= nSupport <= nEligible`, and `nSupport` equals the number of tools in
+   `supportingTools`.
+4. `supportingTools` names only tools of the lane.
+5. Lanes whose tools all belong to another lane cover no more bases than it.
+   With the default table, the TE and tandem lanes together cover exactly the
+   combined lane.
+
+Full per-base resolution remains available in the bigWig signals, which are
+built from the all-tool segmentation and are not merged.
 
 ---
 
@@ -213,7 +289,49 @@ downweights that tool's **classification vote**. It never affects that tool's
 
 ## 6. Track reference
 
-### repeatSummary.bb — `bigBed 12+12`
+### repeatSeg\<Lane\>.bb — `bigBed 9+9`
+
+One file per lane: `repeatSegCombined.bb`, `repeatSegTE.bb`,
+`repeatSegTandem.bb`. `name` is the number of supporting tools, `score` is
+that number as a fraction of the lane's tools that ran (x1000), `itemRgb` is
+the count colour, and thickStart/thickEnd equal chromStart/chromEnd. Beyond
+BED9:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `nSupport` | int | distinct tools of the lane calling a repeat here |
+| `nEligible` | int | tools of the lane capable of calling this class |
+| `supportingTools` | string | which ones, in manifest order |
+| `perToolClass` | string | `tool:class` for each supporting tool |
+| `consensusClass` | string | harmonized class at the agreed depth |
+| `agreement` | string | depth name (`superfamily`, `class`, …) |
+| `conflict` | string | depth name or `none` |
+| `meanDivergence` | string | length-weighted, over tools reporting one |
+| `mouseOver` | string | composed hover line |
+
+`mouseOverField mouseOver`, `itemRgb on`. The files are not indexed on `name`,
+because the name is a count.
+
+The hover reads `{k} of {N} eligible {TE|tandem} tools · {agreement} |
+{perToolClass} | div {x}%`. The agreement part is one of:
+
+| Case | Text |
+|---|---|
+| two or more tools classify, no conflict | `agree to {depth}` |
+| tools conflict | `disagree at {level}` |
+| one tool classifies | `single classification ({tool}: {class})` |
+| no tool classifies | `unclassified` |
+
+A tool can assert a class that does not enter the agreement, because the
+locus lies outside its declared scope (section 5): FasTAN calling `tandem`
+where the homology tools agree on an LTR element. The hover then names it
+after `not counted, outside scope:`, and its class still appears in
+`perToolClass`.
+
+### repeatElem\<Lane\>.bb — `bigBed 12+12`
+
+One file per lane: `repeatElemCombined.bb`, `repeatElemTE.bb`,
+`repeatElemTandem.bb`. Every count below is over the lane's tools.
 
 Standard BED12 plus:
 
@@ -227,8 +345,8 @@ Standard BED12 plus:
 | `agreement` | string | depth name (`superfamily`, `class`, …) |
 | `conflict` | string | depth name or `none` |
 | `perToolClass` | string | each tool's deepest statement in this element |
-| `coreBp` | int | length of the full-support core |
-| `meanDivergence` | float | length-weighted, over tools reporting one |
+| `meanDivergence` | string | length-weighted, over tools reporting one |
+| `evidence` | string | `homology`, or `structural + homology` |
 | `flags` | string | plain-language caveats |
 | `mouseOver` | string | composed hover line |
 

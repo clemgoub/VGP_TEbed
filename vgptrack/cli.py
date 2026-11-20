@@ -30,6 +30,120 @@ def _log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def _write_bigbed(df: pd.DataFrame, name: str, as_text: str, standard: int,
+                  args, outdir: str, extra_index=None) -> int:
+    """Write *df* as <outdir>/<name>.bb and return the bases it covers."""
+    as_path = os.path.join(args.work, f"{name}.as")
+    with open(as_path, "w") as fh:
+        fh.write(as_text)
+    bed_path = os.path.join(args.work, f"{name}.bed")
+    df.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
+        bed_path, sep="\t", header=False, index=False)
+    out_bb = os.path.join(outdir, f"{name}.bb")
+    bigfiles.bed_to_bigbed(bed_path, args.sizes, out_bb, as_file=as_path,
+                           bed_type=bigfiles.bed_type_from_as(as_text, standard),
+                           extra_index=extra_index)
+    info = bigfiles.bigfile_info(out_bb)
+    return int(str(info.get("basesCovered", "0")).replace(",", ""))
+
+
+def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
+                segment_split: str = "mask", conflict_threshold: int = 3):
+    """Segment one lane on its own tools and build its two summary tables.
+
+    Returns (seg_l, seg_bed, elem_bed, lane_tools). The lane is segmented
+    again from the hits of its tools. The all-tool segmentation cannot be
+    projected onto a lane, because mean divergence is pooled across tools
+    when segments are built, and agreement and eligibility would also carry
+    votes from tools outside the lane.
+    """
+    lane_tools = ran.subset([t for t in lane.tools if t in ran.tools])
+    lane_hits = hits[hits.tool_id.isin(lane_tools.ids)]
+    if not len(lane_tools) or not len(lane_hits):
+        # No tool of this lane ran. Empty tables are still written to files,
+        # because one trackDb serves every assembly directory.
+        return (pd.DataFrame(),
+                summary.build_segment_bed(pd.DataFrame(), lane, [], ramp),
+                pd.DataFrame(columns=summary.SUMMARY_COLS), lane_tools)
+    summary.set_tool_bits({t.tool_id: t.bit for t in lane_tools})
+    seg_l = segment.segment_all(lane_hits, lane_tools, reg, sizes,
+                                conflict_depth_threshold=conflict_threshold)
+    seg_l = segment.add_eligibility(seg_l, lane_tools, reg)
+    runs = summary.coalesce_by_mask(seg_l, lane_tools, reg, mode=segment_split)
+    seg_bed = summary.build_segment_bed(runs, lane, lane_tools, ramp)
+    elem = summary.merge_for_display(seg_l, sliver_bp=sliver)
+    ts, te = summary.core_runs(seg_l, elem, sliver_bp=sliver)
+    elem_bed = summary.build_summary_bed(elem, lane_tools, reg, palette,
+                                         thick=(ts, te))
+    return seg_l, seg_bed, elem_bed, lane_tools
+
+
+def build_lanes(args, outdir, hits, ran, reg, sizes, palette, lanes, ramp):
+    """Write the segment and element bigBeds of every lane.
+
+    Returns ({lane_id: covered bp}, {lane_id: segment intervals}). Exits if a
+    lane fails a check.
+    """
+    cover, spans = {}, {}
+    for lane in lanes:
+        t0 = time.time()
+        seg_l, seg_bed, elem_bed, lane_tools = lane_tables(
+            lane, hits, ran, reg, sizes, palette, ramp, sliver=args.sliver,
+            segment_split=args.segment_split,
+            conflict_threshold=args.conflict_threshold)
+        dropped = [t for t in lane.tools if t not in ran.tools]
+        if len(seg_l):
+            seg_l.to_parquet(os.path.join(args.work, f"segments_{lane.lane_id}.parquet"),
+                             index=False, compression="zstd")
+        covered = int((seg_l.chromEnd - seg_l.chromStart).sum()) if len(seg_l) else 0
+        errs = summary.check_lane(seg_l, seg_bed, elem_bed, lane_tools,
+                                  split=args.segment_split)
+        got_seg = _write_bigbed(seg_bed, lane.seg_track, summary.SEGMENT_AS, 9,
+                                args, outdir)
+        got_elem = _write_bigbed(elem_bed, lane.elem_track, summary.SUMMARY_AS, 12,
+                                 args, outdir, extra_index=["name"])
+        for name, got in ((lane.seg_track, got_seg), (lane.elem_track, got_elem)):
+            if got != covered:
+                errs.append(f"{name}.bb covers {got:,} bp but the lane "
+                            f"segmentation produced {covered:,} bp")
+        if errs:
+            sys.exit(f"error: lane '{lane.lane_id}' failed its checks:\n  "
+                     + "\n  ".join(errs))
+        cover[lane.lane_id] = covered
+        spans[lane.lane_id] = seg_bed[["chrom", "chromStart", "chromEnd"]]
+        _log(f"lane {lane.lane_id}: {len(lane_tools)} tool(s)"
+             + (f" ({', '.join(dropped)} did not run)" if dropped else "")
+             + f", {len(seg_bed):,} segments, {len(elem_bed):,} elements, "
+             f"{covered:,} bp, {time.time() - t0:.0f}s")
+        del seg_l, seg_bed, elem_bed
+    return cover, spans
+
+
+def check_lane_nesting(lanes, ran, cover: dict, spans: dict) -> None:
+    """Lanes whose tools all belong to another lane cannot cover more than it.
+
+    For the default table: the TE and tandem lanes together cover no more
+    than the combined lane, and exactly as much when every tool of the
+    combined lane is in one of the two.
+    """
+    have = {l.lane_id: {t for t in l.tools if t in ran.tools} for l in lanes}
+    for b in lanes:
+        subs = [a for a in lanes if a is not b and have[a.lane_id]
+                and have[a.lane_id] <= have[b.lane_id]]
+        if not subs:
+            continue
+        union = summary.covered_bp(pd.concat([spans[a.lane_id] for a in subs],
+                                             ignore_index=True))
+        names = "+".join(a.lane_id for a in subs)
+        same_tools = set().union(*(have[a.lane_id] for a in subs)) == have[b.lane_id]
+        if union > cover[b.lane_id] or (same_tools and union != cover[b.lane_id]):
+            sys.exit(f"error: lanes {names} cover {union:,} bp together, but "
+                     f"lane '{b.lane_id}' covers {cover[b.lane_id]:,} bp "
+                     f"({'expected equal' if same_tools else 'expected no more'})")
+        _log(f"lane coverage OK: {names} = {union:,} bp "
+             f"{'==' if same_tools else '<='} {b.lane_id} = {cover[b.lane_id]:,} bp")
+
+
 def build(args: argparse.Namespace) -> int:
     t_start = time.time()
     beds = dict(kv.split("=", 1) for kv in args.bed)
@@ -95,30 +209,18 @@ def build(args: argparse.Namespace) -> int:
     seg.to_parquet(os.path.join(args.work, "segments.parquet"),
                    index=False, compression="zstd")
 
-    elem = summary.merge_for_display(seg, sliver_bp=args.sliver)
-    ts, te = summary.core_runs(seg, elem)
-    bed = summary.build_summary_bed(elem, ran, reg, palette, thick=(ts, te))
-    _log(f"{len(bed):,} display features")
-
-    # --- summary track -----------------------------------------------------
-    as_path = os.path.join(args.work, "repeatSummary.as")
-    open(as_path, "w").write(summary.SUMMARY_AS)
-    bed_path = os.path.join(args.work, "repeatSummary.bed")
-    bed.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
-        bed_path, sep="\t", header=False, index=False)
-    bigfiles.bed_to_bigbed(bed_path, args.sizes,
-                           os.path.join(outdir, "repeatSummary.bb"),
-                           as_file=as_path,
-                           bed_type=bigfiles.bed_type_from_as(summary.SUMMARY_AS, 12),
-                           extra_index=["name"])
-
-    covered = int((seg.chromEnd - seg.chromStart).sum())
-    info = bigfiles.bigfile_info(os.path.join(outdir, "repeatSummary.bb"))
-    got = int(str(info.get("basesCovered", "0")).replace(",", ""))
-    if got != covered:
-        sys.exit(f"error: repeatSummary.bb covers {got:,} bp but segmentation "
-                 f"produced {covered:,} bp -- display merge lost or invented bases")
-    _log(f"repeatSummary.bb OK ({got:,} bp)")
+    # --- summary lanes: segments and elements, once per lane ----------------
+    lanes = vocab.load_lanes(args.lanes, tools)
+    ramp = vocab.SupportRamp.load(args.support_ramp)
+    in_a_lane = {t for lane in lanes for t in lane.tools}
+    unlaned = [t for t in ran.ids if t not in in_a_lane]
+    if unlaned:
+        _log(f"in no summary lane (per-tool track only): {', '.join(unlaned)}")
+    lane_cover, lane_spans = build_lanes(args, outdir, hits, ran, reg, sizes, palette,
+                             lanes, ramp)
+    check_lane_nesting(lanes, ran, lane_cover, lane_spans)
+    del lane_spans
+    summary.set_tool_bits({t.tool_id: t.bit for t in ran})
 
     # --- signals -----------------------------------------------------------
     for name, df in summary.build_signals(seg).items():
@@ -164,8 +266,10 @@ def build(args: argparse.Namespace) -> int:
 
     # --- hub configuration -------------------------------------------------
     hub.write_trackdb(ran, os.path.join(outdir, "trackDb.txt"), palette,
-                      tools=list(tools), vocab_version=cmap.version)
-    hub.write_docs(outdir, args.assembly, cmap, ran)
+                      tools=list(tools), vocab_version=cmap.version, lanes=lanes)
+    hub.write_docs(outdir, args.assembly, cmap, ran, lanes=lanes, ramp=ramp,
+                   settings={"segment_split": args.segment_split,
+                             "sliver": args.sliver})
 
     hub.write_hub_files(args.out, args.assembly, args.twobit,
                         email=args.email, description=args.description,
@@ -233,7 +337,16 @@ def main(argv=None) -> int:
                    help="taxonomic depth at or below which intra-tool self-overlap "
                         "counts as a genuine conflict (default 3 = order)")
     b.add_argument("--sliver", type=int, default=20,
-                   help="segments this short are absorbed into neighbours (default 20)")
+                   help="element tracks: segments this short are absorbed into "
+                        "neighbours (default 20). Segment tracks keep them.")
+    b.add_argument("--lanes", default="config/lanes.tsv",
+                   help="summary lane table (default: config/lanes.tsv)")
+    b.add_argument("--support-ramp", default="config/support_ramp.tsv",
+                   help="segment colour by tool count")
+    b.add_argument("--segment-split", choices=summary.SEGMENT_SPLITS, default="mask",
+                   help="segment tracks: cut where the supporting-tool set "
+                        "changes (mask, default), or also where a tool's class "
+                        "changes (mask+class)")
     b.add_argument("--no-check", action="store_true", help="skip hubCheck")
     # A distinct --hub-name makes a hub that coexists with the shared one on
     # hubSpace: separate folder, separate hub identity, so a saved session

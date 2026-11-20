@@ -1,6 +1,17 @@
-"""Build the repeatSummary BED12+ track and its companion bigWig signals.
+"""Build the summary tracks and their companion bigWig signals.
 
-The summary track answers, for any locus, the questions from the design brief:
+Two designs are built for every lane of config/lanes.tsv (a lane is a named
+subset of the tools):
+
+  elements  (repeatElem*, BED12+)  adjacent compatible segments merged into
+                                   one feature per repeat element. This is the
+                                   older repeatSummary design, described below.
+  segments  (repeatSeg*, BED9+)    one feature per change of the supporting
+                                   tool set, labelled and coloured by the
+                                   number of tools. See coalesce_by_mask and
+                                   build_segment_bed.
+
+The element track answers, for any locus, the questions from the design brief:
 
   repeat or not          presence of a feature
   how many tools         `score` (support fraction), `n_support` field, and the
@@ -33,9 +44,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-# autoSql for the summary track. Field order must match the BED12+ output.
-SUMMARY_AS = """table repeatSummary
-"Multi-tool repeat annotation consensus"
+# autoSql for the element tracks. Field order must match the BED12+ output.
+SUMMARY_AS = """table repeatElements
+"Multi-tool repeat annotation consensus, one feature per merged element"
     (
     string  chrom;          "Reference sequence chromosome or scaffold"
     uint    chromStart;     "Start position in chromosome"
@@ -63,6 +74,14 @@ SUMMARY_AS = """table repeatSummary
     lstring mouseOver;      "Composed hover summary"
     )
 """
+
+# Column order of the element BED, for writing an empty table when no tool of
+# a lane ran. Must match build_summary_bed and SUMMARY_AS.
+SUMMARY_COLS = ["chrom", "chromStart", "chromEnd", "name", "score", "strand",
+                "thickStart", "thickEnd", "itemRgb", "blockCount", "blockSizes",
+                "chromStarts", "consensusClass", "nSupport", "nEligible",
+                "nClassify", "supportingTools", "agreement", "conflict",
+                "perToolClass", "meanDivergence", "evidence", "flags", "mouseOver"]
 
 LEVEL_NAMES = {0: "none", 1: "repeat", 2: "TE vs tandem", 3: "class",
                4: "order", 5: "superfamily"}
@@ -575,6 +594,346 @@ def build_summary_bed(seg: pd.DataFrame, tools, registry, palette,
     bed["mouseOver"] = mouse
 
     return bed
+
+
+# --------------------------------------------------------------------------
+# Segment design: one feature per change of the supporting-tool set
+# --------------------------------------------------------------------------
+
+# autoSql for the segment tracks. Field order must match build_segment_bed.
+SEGMENT_AS = """table repeatSegments
+"Multi-tool repeat support, one feature per change of the supporting-tool set"
+    (
+    string  chrom;          "Reference sequence chromosome or scaffold"
+    uint    chromStart;     "Start position in chromosome"
+    uint    chromEnd;       "End position in chromosome"
+    string  name;           "Number of tools calling a repeat here"
+    uint    score;          "Supporting tools as a fraction of the lane's tools x1000"
+    char[1] strand;         "Always ."
+    uint    thickStart;     "Same as chromStart"
+    uint    thickEnd;       "Same as chromEnd"
+    uint    reserved;       "RGB colour by number of supporting tools"
+    uint    nSupport;       "Number of distinct tools calling a repeat here"
+    uint    nEligible;      "Number of the lane's tools able to call this class"
+    lstring supportingTools; "Which tools call a repeat here"
+    lstring perToolClass;   "Classification from each supporting tool"
+    string  consensusClass; "Classification the supporting tools share (full path)"
+    string  agreement;      "Deepest level of classification agreement"
+    string  conflict;       "Level at which tools first disagree, if any"
+    string  meanDivergence; "Mean divergence from family consensus (%)"
+    lstring mouseOver;      "Composed hover summary"
+    )
+"""
+
+SEGMENT_SPLITS = ("mask", "mask+class")
+
+
+def short_class(path: str) -> str:
+    """Compact label for a canonical path: `repeat:TE:ClassI:LTR:Gypsy` ->
+    `LTR/Gypsy`, `repeat:tandem:satellite` -> `tandem/satellite`.
+
+    `repeat`, `TE` and the ClassI/ClassII token are dropped when a deeper
+    token follows them. A bare `repeat` returns an empty string.
+    """
+    parts = [x for x in (path or "").split(":") if x]
+    if parts[:1] == ["repeat"]:
+        parts = parts[1:]
+    if parts[:1] == ["TE"] and len(parts) > 1:
+        parts = parts[1:]
+        if parts[0] in ("ClassI", "ClassII") and len(parts) > 1:
+            parts = parts[1:]
+    return "/".join(parts)
+
+
+def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
+                     mode: str = "mask") -> pd.DataFrame:
+    """Merge adjacent segments that share one supporting-tool set.
+
+    ``segment_all`` also cuts where a tool's class, vote or evidence changes.
+    With ``mode="mask"`` those cuts are removed: adjacent rows (same chrom,
+    end == next start) with an identical ``mask`` become one row, and nothing
+    else is a merge key. ``mode="mask+class"`` keeps every row of *seg* and
+    only reshapes it to the same columns.
+
+    Inside a merged run:
+      agree_depth     minimum over the sub-runs, lowered further to the depth
+                      of the classification the sub-runs have in common (two
+                      sub-runs agreeing on Gypsy and on Copia share only LTR)
+      conflict_depth  shallowest conflict present, -1 if none
+      consensus_path  the shared classification, cut to agree_depth
+      n_eligible      length-weighted mode
+      mean_div        length-weighted mean of the sub-runs that have a value
+      lab_<tool>      the tool's distinct classes in genomic order, joined
+                      with " > "; empty where the tool is absent
+
+    Two more bitmasks record which tools the agreement statement counts.
+    ``counted_mask`` holds the tools whose class vote entered the consensus.
+    ``gated_mask`` holds tools that asserted a class incompatible with the
+    consensus where no conflict was recorded: ``resolve_agreement`` excluded
+    them because the locus lies outside their declared scope.
+    """
+    if mode not in SEGMENT_SPLITS:
+        raise ValueError(f"segment split must be one of {SEGMENT_SPLITS}, got {mode!r}")
+    tools = list(tools)
+    seg = seg.sort_values(["chrom", "chromStart"], kind="stable").reset_index(drop=True)
+    n = len(seg)
+    cols = (["chrom", "chromStart", "chromEnd", "mask", "n_support", "n_eligible",
+             "agree_depth", "conflict_depth", "consensus_path", "mean_div",
+             "counted_mask", "gated_mask"] + [f"lab_{t.tool_id}" for t in tools])
+    if n == 0:
+        return pd.DataFrame(columns=cols)
+
+    chrom = seg.chrom.to_numpy()
+    s = seg.chromStart.to_numpy(); e = seg.chromEnd.to_numpy()
+    mask = seg["mask"].to_numpy()
+    new = np.ones(n, dtype=bool)
+    if mode == "mask":
+        new[1:] = ~((chrom[1:] == chrom[:-1]) & (s[1:] == e[:-1]) &
+                    (mask[1:] == mask[:-1]))
+    starts = np.flatnonzero(new)
+    last = np.append(starts[1:], n) - 1
+    gid = np.cumsum(new) - 1
+    lens = (e - s).astype(np.int64)
+
+    ad = seg.agree_depth.to_numpy().astype(np.int64)
+    cd = seg.conflict_depth.to_numpy().astype(np.int64)
+    cons = seg.consensus_id.to_numpy()
+    depth = registry.depth.astype(np.int64)
+    maxd = registry.max_depth
+
+    agree = np.minimum.reduceat(ad, starts)
+    cd_min = np.minimum.reduceat(np.where(cd < 0, 127, cd), starts)
+    conflict = np.where(cd_min == 127, -1, cd_min)
+
+    # Depth to which the sub-runs' consensus paths coincide.
+    common = np.zeros(len(starts), dtype=np.int64)
+    live = np.ones(len(starts), dtype=bool)
+    cons_depth_min = np.minimum.reduceat(depth[cons], starts)
+    for d in range(maxd):
+        pref = registry.prefix_at[cons, d]
+        same = np.minimum.reduceat(pref, starts) == np.maximum.reduceat(pref, starts)
+        live &= same & (cons_depth_min > d)
+        common += live
+    agree = np.minimum(agree, common)
+    first_cons = cons[starts]
+    cons_out = np.where(agree > 0,
+                        registry.prefix_at[first_cons, np.maximum(agree, 1) - 1], 0)
+    paths = np.array(registry.paths, dtype=object)
+
+    div = seg.mean_div.to_numpy()
+    has = ~np.isnan(div)
+    dsum = np.add.reduceat(np.where(has, div * lens, 0.0), starts)
+    dn = np.add.reduceat(np.where(has, lens, 0), starts)
+
+    out = pd.DataFrame({
+        "chrom": chrom[starts],
+        "chromStart": s[starts],
+        "chromEnd": e[last],
+        "mask": mask[starts],
+        "n_support": seg.n_support.to_numpy()[starts].astype(np.int64),
+        "n_eligible": (_weighted_mode(gid, seg.n_eligible.to_numpy(), lens)
+                       .astype(np.int64)),
+        "agree_depth": agree,
+        "conflict_depth": conflict,
+        "consensus_path": paths[cons_out],
+        "mean_div": np.where(dn > 0, dsum / np.maximum(dn, 1), np.nan),
+    })
+
+    vote = seg.vote_mask.to_numpy()
+    no_conflict = cd < 0
+    cons_depth = depth[cons]
+    labels = np.array([short_class(p) or "no class" for p in registry.paths],
+                      dtype=object)
+    counted = np.zeros(len(starts), dtype=np.uint16)
+    gated = np.zeros(len(starts), dtype=np.uint16)
+    grp_mask = mask[starts]
+    for t in tools:
+        col = f"cls_{t.tool_id}"
+        cls = (seg[col].to_numpy() if col in seg
+               else np.zeros(n, dtype=np.int32))
+        present = (mask >> t.bit & 1).astype(bool)
+        voting = (vote >> t.bit & 1).astype(bool)
+        informative = present & voting & (cls > 0)
+        # A class backs the consensus when one path is a prefix of the other.
+        m = np.minimum(depth[cls], cons_depth)
+        backs = (registry.prefix_at[cls, np.maximum(m, 1) - 1] ==
+                 registry.prefix_at[cons, np.maximum(m, 1) - 1])
+        is_counted = np.maximum.reduceat(
+            (informative & (backs | ~no_conflict)).astype(np.uint8), starts) > 0
+        is_gated = (np.maximum.reduceat(
+            (informative & ~backs & no_conflict).astype(np.uint8), starts) > 0)
+        is_gated &= ~is_counted
+        counted |= (is_counted.astype(np.uint16) << t.bit)
+        gated |= (is_gated.astype(np.uint16) << t.bit)
+
+        # Label key: class id plus an advisory flag (class asserted, vote not
+        # counted because the tool contradicts itself or flagged the call "?").
+        advisory = present & ~voting & (cls > 0)
+        key = cls.astype(np.int64) * 2 + advisory
+        kmin = np.minimum.reduceat(key, starts)
+        kmax = np.maximum.reduceat(key, starts)
+        lab = labels[kmin // 2].copy()
+        adv = (kmin % 2).astype(bool)
+        lab[adv] = lab[adv] + " (advisory)"
+        for g in np.flatnonzero(kmin != kmax):
+            ks = key[starts[g]:last[g] + 1]
+            lab[g] = " > ".join(
+                labels[k // 2] + (" (advisory)" if k % 2 else "")
+                for k in dict.fromkeys(ks.tolist()))
+        lab[~(grp_mask >> t.bit & 1).astype(bool)] = ""
+        out[f"lab_{t.tool_id}"] = lab
+    out["counted_mask"] = counted
+    out["gated_mask"] = gated
+    return out[cols]
+
+
+def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
+    """BED9+9 table of the segment design for one lane.
+
+    ``runs`` comes from :func:`coalesce_by_mask`; ``tools`` is the lane's
+    ToolSet restricted to the tools that ran. The feature name is the number
+    of supporting tools and the colour follows the same number, so a 1-tool
+    segment is drawn like any other and nothing is filtered.
+    """
+    tools = list(tools)
+    cols = ["chrom", "chromStart", "chromEnd", "name", "score", "strand",
+            "thickStart", "thickEnd", "itemRgb", "nSupport", "nEligible",
+            "supportingTools", "perToolClass", "consensusClass", "agreement",
+            "conflict", "meanDivergence", "mouseOver"]
+    n = len(runs)
+    if n == 0:
+        return pd.DataFrame(columns=cols)
+    n_ran = max(1, len(tools))
+    ns = runs.n_support.to_numpy().astype(int)
+    ne = runs.n_eligible.to_numpy().astype(int)
+    mask = runs["mask"].to_numpy()
+    counted = runs.counted_mask.to_numpy()
+    gated = runs.gated_mask.to_numpy()
+    ad = runs.agree_depth.to_numpy()
+    cd = runs.conflict_depth.to_numpy()
+
+    def join(acc, piece, sep):
+        both = (acc != "") & (piece != "")
+        return np.where(both, acc + sep + piece, acc + piece)
+
+    empty = np.full(n, "", dtype=object)
+    supporting, per_tool, gated_names, single = (empty.copy() for _ in range(4))
+    n_counted = np.zeros(n, dtype=int)
+    for t in tools:
+        n_counted += (counted >> t.bit & 1).astype(int)
+    for t in tools:
+        here = (mask >> t.bit & 1).astype(bool)
+        lab = runs[f"lab_{t.tool_id}"].to_numpy().astype(object)
+        supporting = join(supporting, np.where(here, t.tool_id, ""), ",")
+        per_tool = join(per_tool, np.where(here, f"{t.tool_id}:" + lab, ""), ", ")
+        gated_names = join(gated_names,
+                           np.where((gated >> t.bit & 1).astype(bool), t.tool_id, ""),
+                           ",")
+        only = (counted >> t.bit & 1).astype(bool) & (n_counted == 1)
+        single = np.where(only, f"{t.tool_id}: " + lab, single)
+
+    agreement = np.array([LEVEL_NAMES.get(int(x), str(x)) for x in ad], dtype=object)
+    conflict = np.array(["none" if x < 0 else LEVEL_NAMES.get(int(x) + 1, str(x))
+                         for x in cd], dtype=object)
+    clause = np.where(
+        cd >= 0, "disagree at " + conflict,
+        np.where(n_counted >= 2, "agree to " + agreement,
+                 np.where(n_counted == 1, "single classification (" + single + ")",
+                          "unclassified")))
+    # A tool whose class was set aside as out of scope is named, so the hover
+    # never reports agreement while silently dropping a differing call.
+    clause = np.where(gated_names != "",
+                      clause + "; not counted, outside scope: " + gated_names,
+                      clause)
+
+    div = runs.mean_div.to_numpy()
+    div_str = np.where(np.isnan(div), "not reported",
+                       np.char.add(np.round(div, 1).astype(str), "%")).astype(object)
+    head = (ns.astype(str).astype(object) + " of " + ne.astype(str).astype(object)
+            + f" eligible {lane.scope_phrase} · " + clause)
+    mouse = head + " | " + per_tool
+    mouse = np.where(div_str != "not reported", mouse + " | div " + div_str, mouse)
+
+    start = runs.chromStart.to_numpy(); end = runs.chromEnd.to_numpy()
+    return pd.DataFrame({
+        "chrom": runs.chrom.to_numpy(),
+        "chromStart": start,
+        "chromEnd": end,
+        "name": ns.astype(str),
+        "score": np.clip(np.round(1000 * ns / n_ran), 0, 1000).astype(int),
+        "strand": ".",
+        "thickStart": start,
+        "thickEnd": end,
+        "itemRgb": np.array([ramp.color_for(k) for k in range(int(ns.max()) + 1)],
+                            dtype=object)[ns],
+        "nSupport": ns,
+        "nEligible": ne,
+        "supportingTools": supporting,
+        "perToolClass": per_tool,
+        "consensusClass": runs.consensus_path.to_numpy(),
+        "agreement": agreement,
+        "conflict": conflict,
+        "meanDivergence": div_str,
+        "mouseOver": mouse,
+    })[cols]
+
+
+def covered_bp(df: pd.DataFrame) -> int:
+    """Bases covered by the union of the intervals in *df*."""
+    if len(df) == 0:
+        return 0
+    d = df[["chrom", "chromStart", "chromEnd"]].sort_values(
+        ["chrom", "chromStart"], kind="stable")
+    total = 0
+    for _, g in d.groupby("chrom", sort=False, observed=True):
+        s = g.chromStart.to_numpy(np.int64); e = g.chromEnd.to_numpy(np.int64)
+        reach = np.maximum.accumulate(e)
+        prev = np.concatenate(([s[0]], reach[:-1]))
+        total += int(np.maximum(e - np.maximum(s, prev), 0).sum())
+    return total
+
+
+def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFrame,
+               tools, split: str = "mask") -> list[str]:
+    """Consistency checks on one lane's two tables. Returns error strings.
+
+    1. segments, elements and the lane segmentation cover the same bases
+    2. in mask mode, no two adjacent segments share a supporting-tool set
+    3. 1 <= nSupport <= nEligible, and nSupport == len(supportingTools)
+    4. supportingTools names only the lane's tools
+    """
+    errs = []
+    want = int((seg_l.chromEnd - seg_l.chromStart).sum()) if len(seg_l) else 0
+    for label, bed in (("segments", seg_bed), ("elements", elem_bed)):
+        got = int((bed.chromEnd - bed.chromStart).sum()) if len(bed) else 0
+        if got != want or covered_bp(bed) != want:
+            errs.append(f"{label} cover {got:,} bp (union {covered_bp(bed):,}) "
+                        f"but the lane segmentation covers {want:,} bp")
+    if len(seg_bed) == 0:
+        return errs
+    b = seg_bed.sort_values(["chrom", "chromStart"], kind="stable")
+    st = b.supportingTools.to_numpy()
+    if split == "mask" and len(b) > 1:
+        dup = ((b.chrom.to_numpy()[1:] == b.chrom.to_numpy()[:-1]) &
+               (b.chromStart.to_numpy()[1:] == b.chromEnd.to_numpy()[:-1]) &
+               (st[1:] == st[:-1]))
+        if dup.any():
+            errs.append(f"{int(dup.sum())} adjacent segment pair(s) share the "
+                        "same supportingTools")
+    ns = b.nSupport.to_numpy(); ne = b.nEligible.to_numpy()
+    if ((ns < 1) | (ns > ne)).any():
+        errs.append(f"{int(((ns < 1) | (ns > ne)).sum())} segment(s) violate "
+                    "1 <= nSupport <= nEligible")
+    uniq, inv = np.unique(st.astype(str), return_inverse=True)
+    counts = np.array([len(u.split(",")) for u in uniq])[inv]
+    if (counts != ns).any():
+        errs.append(f"{int((counts != ns).sum())} segment(s) have nSupport != "
+                    "number of supportingTools")
+    allowed = {t.tool_id for t in tools}
+    foreign = sorted({x for u in uniq for x in u.split(",")} - allowed)
+    if foreign:
+        errs.append(f"supportingTools names tool(s) outside the lane: {foreign}")
+    return errs
 
 
 def build_signals(seg: pd.DataFrame) -> dict[str, pd.DataFrame]:

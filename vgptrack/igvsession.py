@@ -20,8 +20,19 @@ import xml.etree.ElementTree as ET
 
 # filename, IGV track name, displayMode, (min,max) for bigWigs or None, colour,
 # renderer. Renderer is None for feature tracks (IGV picks its own).
+# The summary-lane tracks follow config/lanes.tsv: SUMMARY_TRACKS lists the
+# default lanes, and write_session picks up any other repeatSeg*/repeatElem*
+# file it finds. Only the first lane is visible when the session opens, as in
+# the hub.
+SUMMARY_TRACKS = [
+    ("repeatSegCombined.bb",  "Repeat support segments (all tools)", "EXPANDED", True),
+    ("repeatSegTE.bb",        "Repeat support segments (TE tools)",  "EXPANDED", False),
+    ("repeatSegTandem.bb",    "Repeat support segments (tandem tools)", "EXPANDED", False),
+    ("repeatElemCombined.bb", "Repeat elements (all tools)",         "SQUISHED", True),
+    ("repeatElemTE.bb",       "Repeat elements (TE tools)",          "SQUISHED", False),
+    ("repeatElemTandem.bb",   "Repeat elements (tandem tools)",      "SQUISHED", False),
+]
 TRACKS = [
-    ("repeatSummary.bb",     "Repeat Summary (consensus)", "EXPANDED", None,    None,        None),
     ("repeatSupport.bw",     "Tool Support (n tools)",     "FULL",     (0, 3),  "60,60,160", "BAR_CHART"),
     ("repeatSupportFrac.bw", "Support Fraction",           "FULL",     (0, 1),  "60,120,60", "BAR_CHART"),
     ("repeatDivergence.bw",  "Divergence %",               "FULL",     (0, 40), "160,60,60", "HEATMAP"),
@@ -143,7 +154,19 @@ def write_session(hubdir: str, path: str, accession: str, locus: str = "",
     """
     hubdir = os.path.abspath(hubdir)
     colours, labels = _tool_style(tools_tsv)
-    present = [t for t in TRACKS if os.path.exists(os.path.join(hubdir, t[0]))]
+    hidden = set()
+    present = []
+    known = {t[0] for t in SUMMARY_TRACKS}
+    extra = [(fn, fn[:-3], "EXPANDED" if fn.startswith("repeatSeg") else "SQUISHED", False)
+             for fn in sorted(os.listdir(hubdir))
+             if fn.startswith(("repeatSeg", "repeatElem")) and fn.endswith(".bb")
+             and fn not in known]
+    for fn, name, disp, shown in SUMMARY_TRACKS + extra:
+        if os.path.exists(os.path.join(hubdir, fn)):
+            present.append((fn, name, disp, None, None, None))
+            if not shown:
+                hidden.add(fn)
+    present += [t for t in TRACKS if os.path.exists(os.path.join(hubdir, t[0]))]
     for fn in sorted(os.listdir(hubdir)):
         if fn.startswith("repeat_") and fn.endswith(".bb"):
             tool = fn[len("repeat_"):-len(".bb")]
@@ -164,7 +187,8 @@ def write_session(hubdir: str, path: str, accession: str, locus: str = "",
     panel = ET.SubElement(root, "Panel", name="DataPanel")
     for fn, name, disp, lim, col, rend in present:
         attrs = {"id": os.path.join(hubdir, fn), "name": name,
-                 "displayMode": disp, "visible": "true"}
+                 "displayMode": disp,
+                 "visible": "false" if fn in hidden else "true"}
         if col:
             attrs["color"] = col
         if lim:

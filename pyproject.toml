@@ -9,7 +9,10 @@ description = "Multi-tool repeat annotation track hub for Vertebrate Genomes Pro
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
-dependencies = ["pandas>=1.5", "numpy>=1.23"]
+dependencies = ["pandas>=1.5", "numpy>=1.23", "pyarrow"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 # Development status is deliberately "3 - Alpha": this has not been benchmarked
 # and must not be mistaken for a released annotation product.

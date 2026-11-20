@@ -221,6 +221,45 @@ respectively — keep them in step.
 
 ---
 
+## Two summary designs, three lanes
+
+The single `repeatSummary` track was replaced by six tracks: two designs,
+each built for three lanes. `docs/PLAN_summary_lanes.md` is the brief.
+
+**Why two designs.** The element track merges adjacent segments into one
+feature per repeat and shows boundary disagreement as thick and thin blocks.
+It is compact, but an element has one label, so a locus covered by one tool
+at its edge and four in its middle reads as a single call. The segment track draws that locus as separate features labelled `1`
+and `4`. It shows where the tool set changes and resolves nothing, and it has many
+more features. Both are kept: the segments as the evidence
+view, the elements as the compact view.
+
+**Why lanes.** A pooled count mixes tools that cannot call the same things. A
+tandem finder cannot call an LTR element and an LTR finder cannot call a
+satellite, so "3 tools" in a pooled track does not say which kind of
+evidence it is. A lane
+counts one kind: the TE tools, the tandem tools, or all of them except
+WindowMasker.
+
+**Why each lane is segmented again.** Mean divergence is averaged across
+tools when segments are built, and agreement and eligibility are resolved
+over whichever tools are passed in. A lane projected from the all-tool
+segmentation would carry values from tools outside it.
+
+**Scope gating in the combined lane.** The first version of the brief
+expected a `TE vs tandem` conflict where rm2 and pantera call LTR/Gypsy and
+fastan calls a satellite. The code records none: scope gating (previous
+section) leaves fastan's class vote out at a locus the homology tools place
+outside its scope. The gating was kept and the brief corrected. The segment
+hover names such a tool after `not counted, outside scope:`, and its class
+stays in `perToolClass`, so the differing call remains visible.
+
+A related consequence of assigning tools to lanes whole: `TE vs tandem`
+conflicts between two homology tools (rm2 calling a simple repeat where
+pantera calls a TE) stay in the TE lane.
+
+---
+
 ## Open questions
 
 Carried forward from the brainstorming above; these are the most useful places

@@ -1,0 +1,13 @@
+# Colour of a segment by the number of tools supporting it (repeatSeg* tracks).
+#
+# ColorBrewer Blues, light to dark. The same count has the same colour in every
+# lane. The last row also applies to every higher count.
+#
+n_support	color
+1	198,219,239
+2	158,202,225
+3	107,174,214
+4	66,146,198
+5	33,113,181
+6	8,81,156
+7	8,48,107

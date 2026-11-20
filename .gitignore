@@ -43,3 +43,7 @@ venv/
 
 # OS
 .DS_Store
+
+# Prototype hubs built beside the shared one (--out hub-<name> --work work-<name>)
+hub-*/
+work-*/

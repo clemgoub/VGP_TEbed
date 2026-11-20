@@ -53,7 +53,7 @@ export HUBTOOLS_GENOME=GCA_951799975.1
 # UI, a re-run uploads only hub.txt and every data file 404s. Probe one big
 # file first; if the server doesn't have it, drop the cache to force a full
 # upload.
-PROBE="https://genome.ucsc.edu/hubspace/a1/cgoubert/$HUBNAME/GCA_951799975.1/repeatSummary.bb"
+PROBE="https://genome.ucsc.edu/hubspace/a1/cgoubert/$HUBNAME/GCA_951799975.1/repeatSegCombined.bb"
 if [ -f "$HUBDIR/.hubtools.files.json" ] && \
    [ "$(curl -s -o /dev/null -w '%{http_code}' -r 0-0 "$PROBE")" != "206" ]; then
     echo "server missing data files (hub deleted in UI?) -- clearing cache, full upload"

@@ -49,11 +49,16 @@ A UCSC-style assembly track hub (also loadable in IGV) containing:
 
 | Track | What it shows |
 |---|---|
-| **repeatSummary** | consensus call per element — class, how many tools support it, how deeply they agree, and thick/thin geometry showing where they agree on boundaries |
+| **repeatSeg\<Lane\>** | one feature per change of the supporting-tool set, labelled and coloured by the number of tools; hovering gives each tool's class and how deeply they agree |
+| **repeatElem\<Lane\>** | compact view: adjacent compatible segments merged into one feature per element, with thick/thin geometry showing where the tools agree on boundaries |
 | **repeatSupport**, **repeatSupportFrac** | per-base signals at full resolution, not display-merged |
 | **repeatDivergenceHeat** | divergence from the family consensus, RepeatMasker-style shading (dark = 0%, light = 40%+); the quantitative `repeatDivergence.bw` is still built and drives the IGV heatmap |
 | **toolUnique** | intervals called by exactly one tool — where the tools disagree most |
 | **repeat_\<tool\>** | each tool's full unmodified output, with its own class label preserved verbatim |
+
+Both summary tracks are built for three lanes (`config/lanes.tsv`): all tools
+except WindowMasker, the TE tools, and the tandem tools. The counts in a lane
+use only that lane's tools.
 
 ![The hub on the UCSC Genome Browser](report/ucsc_hub_view.png)
 
@@ -63,7 +68,9 @@ thick block = the core every eligible tool agreed on, thin = full extent);
 **Tool Support** and **Support Fraction** per-base signals; **Divergence**
 rendered RepeatMasker-style (dark = 0%, light = 40%+); **Single-tool Calls**
 marking where exactly one tool made the call; then all ten per-tool tracks with
-each tool's unmodified output. The disagreement is displayed, not resolved.*
+each tool's unmodified output. The disagreement is displayed, not resolved.
+This screenshot predates the summary lanes: its top track is the former single
+Repeat Summary track, which the segment and element tracks replace.*
 
 ## Status
 
@@ -219,14 +226,15 @@ Full detail in [docs/SPECIFICATION.md](docs/SPECIFICATION.md).
 vgptrack/          pipeline package
   ingest.py        BED16 reading, validation, class harmonization
   segment.py       per-base segmentation and agreement resolution
-  summary.py       element aggregation and the summary track
+  summary.py       segment and element summary tracks, per lane
   hub.py           per-tool tracks, discordance track, hub files
   bigfiles.py      UCSC utility wrappers
   igvsession.py    IGV session/genome writers
   cli.py           command-line driver
-config/            tool manifest, class vocabulary, colour palette  (data, not code)
+config/            tool manifest, class vocabulary, summary lanes, colours  (data, not code)
 docs/              input format (normative), specification, testing guide, design notes
 tests/data/        1.4 Mb slice for a runnable end-to-end example
+tests/             pytest suite for the summary lanes (`python -m pytest tests`)
 scripts/           tool-output → BED16 converters
 report/, qc/       concordance figures and ingest QC from the goby run
 ```
