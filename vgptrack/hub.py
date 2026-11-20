@@ -414,8 +414,8 @@ def build_pertool_bed(hits: pd.DataFrame, tool, palette) -> pd.DataFrame:
     rs = h.repeat_start.to_numpy(); re_ = h.repeat_end.to_numpy()
     crange = np.where(pd.isna(rs) | pd.isna(re_), "not reported",
                       np.char.add(np.char.add(
-                          pd.Series(rs).fillna(0).astype("Int64").astype(str).to_numpy(), "-"),
-                          pd.Series(re_).fillna(0).astype("Int64").astype(str).to_numpy()))
+                          pd.Series(rs).fillna(0).astype("Int64").astype(str).to_numpy().astype(str), "-"),
+                          pd.Series(re_).fillna(0).astype("Int64").astype(str).to_numpy().astype(str)))
     sc = h.score.to_numpy()
     sc = np.clip(pd.to_numeric(pd.Series(sc), errors="coerce").fillna(0).to_numpy(), 0, 1000)
     return pd.DataFrame({
