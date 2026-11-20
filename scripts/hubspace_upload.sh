@@ -10,7 +10,12 @@
 # Then:  ./scripts/hubspace_upload.sh
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-HUBNAME=vgpRepeatConsensus
+# usage: hubspace_upload.sh [HUBNAME] [HUBDIR]
+# A distinct HUBNAME uploads to a separate hubSpace folder, leaving the shared
+# hub (and any saved session pointing at it) untouched:
+#   ./scripts/hubspace_upload.sh vgpRepeatFragments hub-proto
+HUBNAME="${1:-vgpRepeatConsensus}"
+HUBDIR="${2:-hub}"
 
 [ -f ~/.hubtools.conf ] || {
     echo "no ~/.hubtools.conf -- create the API key first (see header)" >&2; exit 1; }
@@ -23,8 +28,8 @@ if grep -q 'apiKey=["'"'"']' ~/.hubtools.conf; then
     echo "note: removed quotes around apiKey in ~/.hubtools.conf (hubtools sends them verbatim)"
 fi
 
-SIZE=$(du -sh "$REPO/hub" | cut -f1)
-echo "uploading hub/ ($SIZE) as '$HUBNAME' -- 1.4G over ~10-60 min depending on uplink"
+SIZE=$(du -sh "$REPO/$HUBDIR" | cut -f1)
+echo "uploading $HUBDIR/ ($SIZE) as '$HUBNAME' -- ~10-60 min depending on uplink"
 cd "$REPO"
 
 # hubtools needs tuspy (tus resumable-upload client) and tries to pip-install
@@ -49,20 +54,20 @@ export HUBTOOLS_GENOME=GCA_951799975.1
 # file first; if the server doesn't have it, drop the cache to force a full
 # upload.
 PROBE="https://genome.ucsc.edu/hubspace/a1/cgoubert/$HUBNAME/GCA_951799975.1/repeatSummary.bb"
-if [ -f hub/.hubtools.files.json ] && \
+if [ -f "$HUBDIR/.hubtools.files.json" ] && \
    [ "$(curl -s -o /dev/null -w '%{http_code}' -r 0-0 "$PROBE")" != "206" ]; then
     echo "server missing data files (hub deleted in UI?) -- clearing cache, full upload"
-    rm -f hub/.hubtools.files.json
+    rm -f "$HUBDIR/.hubtools.files.json"
 fi
 
-"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i hub
+"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i "$HUBDIR"
 
 # hubSpace appends an auto-generated track stanza to the SERVED hub.txt for
 # every file uploaded after it (observed: 17 junk stanzas incl. 'type NA' for
 # igv_session.xml). Re-uploading hub.txt LAST, alone, replaces the mangled
 # copy with our clean one. Touch defeats the mtime cache for just this file.
-touch hub/hub.txt
-"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i hub
+touch "$HUBDIR/hub.txt"
+"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i "$HUBDIR"
 echo
 echo "verify the served hub.txt is clean (should be 7 lines, no track stanzas):"
 curl -s "https://genome.ucsc.edu/hubspace/a1/cgoubert/$HUBNAME/hub.txt" | head -12

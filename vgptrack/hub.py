@@ -60,13 +60,17 @@ UNIQUE_AS = """table toolUnique
     )
 """
 
-HUB_TXT = """hub vgpRepeatConsensus
-shortLabel VGP Repeat Consensus
-longLabel Multi-tool repeat annotation consensus for VGP assemblies
+HUB_TXT = """hub {hub_name}
+shortLabel {short_label}
+longLabel {long_label}
 useOneFile on
 email {email}
 descriptionUrl documentation.html
 """
+
+DEFAULT_HUB_NAME = "vgpRepeatConsensus"
+DEFAULT_SHORT_LABEL = "VGP Repeat Consensus"
+DEFAULT_LONG_LABEL = "Multi-tool repeat annotation consensus for VGP assemblies"
 
 
 def write_trackdb(ran_tools, path, palette=None, tools=None,
@@ -209,7 +213,9 @@ def pertool_columns() -> list:
 
 
 def write_hub_files(hub_root: str, assembly: str, twobit: str | None = None,
-                    email: str = "", description: str = "") -> None:
+                    email: str = "", description: str = "",
+                    hub_name: str = "", short_label: str = "",
+                    long_label: str = "") -> None:
     """Write a ONE-FILE hub.txt (useOneFile on) plus the hub description.
 
     hub.txt is REGENERATED on every build from the per-assembly trackDb.txt
@@ -241,7 +247,11 @@ def write_hub_files(hub_root: str, assembly: str, twobit: str | None = None,
                     kept_email = old
                 break
 
-    parts = [HUB_TXT.format(email=kept_email)]
+    parts = [HUB_TXT.format(
+        hub_name=hub_name or DEFAULT_HUB_NAME,
+        short_label=short_label or DEFAULT_SHORT_LABEL,
+        long_label=long_label or DEFAULT_LONG_LABEL,
+        email=kept_email)]
     for asm in sorted(d for d in os.listdir(hub_root)
                       if os.path.isfile(os.path.join(hub_root, d, "trackDb.txt"))):
         parts.append(f"\ngenome {asm}\n\n")

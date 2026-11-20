@@ -168,7 +168,9 @@ def build(args: argparse.Namespace) -> int:
     hub.write_docs(outdir, args.assembly, cmap, ran)
 
     hub.write_hub_files(args.out, args.assembly, args.twobit,
-                        email=args.email, description=args.description)
+                        email=args.email, description=args.description,
+                        hub_name=args.hub_name, short_label=args.hub_short_label,
+                        long_label=args.hub_long_label)
     _log(f"hub written to {outdir}")
 
     if not args.no_check:
@@ -233,6 +235,15 @@ def main(argv=None) -> int:
     b.add_argument("--sliver", type=int, default=20,
                    help="segments this short are absorbed into neighbours (default 20)")
     b.add_argument("--no-check", action="store_true", help="skip hubCheck")
+    # A distinct --hub-name makes a hub that coexists with the shared one on
+    # hubSpace: separate folder, separate hub identity, so a saved session
+    # pointing at the shared hub is untouched while a prototype is iterated.
+    b.add_argument("--hub-name", default="",
+                   help=f"hub identifier in hub.txt (default: {hub.DEFAULT_HUB_NAME})")
+    b.add_argument("--hub-short-label", default="",
+                   help="hub shortLabel (default: %s)" % hub.DEFAULT_SHORT_LABEL)
+    b.add_argument("--hub-long-label", default="",
+                   help="hub longLabel (default: the standard description)")
     b.set_defaults(func=build)
 
     s = sub.add_parser("session", help="write IGV session + genome files for a built hub")
