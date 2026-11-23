@@ -102,25 +102,31 @@ editing code:
 |---|---|---|
 | Does WindowMasker count in the combined lane? | No. It keeps its per-tool track and still counts in the `repeatSupport` signals and in `toolUnique`. | Add `windowmasker` to the combined row of `lanes.tsv`. |
 | Where do RepeatModeler2 and Pantera calls of simple repeats and satellites go? | A tool belongs to a lane as a whole, so these calls stay in the TE lane. Where one overlaps a TE call from another TE-lane tool, the TE lane reports a `TE vs tandem` disagreement. | Move tool ids between rows of `lanes.tsv`. |
-| Where do segment tracks cut? | Only where the set of supporting tools changes. | `--segment-split mask+class` also cuts where a tool's class changes. |
+| Where do segment tracks cut? | Where the set of supporting tools changes, and where the class colour changes. | `--segment-split mask` cuts on the tool set alone; `--segment-split mask+class` also cuts wherever one tool's class changes. |
 | Are segments of 20 bp or less kept? | Kept in the segment tracks. Absorbed in the element tracks. | `--sliver` sets the element threshold. |
 
 ### The segment: the evidence view
 
 A segment feature starts wherever the lane's set of supporting tools changes,
-even inside one repeat. A locus covered by one, then four, then three, then
+even inside one repeat, and wherever the class colour changes. A segment
+therefore has one tool set and one colour. A locus covered by one, then four, then three, then
 two tools is drawn as four features labelled `1`, `4`, `3`, `2`. Bases that no
 tool of the lane calls are left empty.
 
-The label is the number of supporting tools and the colour follows the same
-number, light to dark blue (`config/support_ramp.tsv`). The same count has the
-same colour in every lane. Nothing is filtered: a one-tool segment is drawn at
+The label is the number of supporting tools. The colour is the consensus
+class colour of the element tracks (`config/palette.tsv`), mixed with white
+according to the same number: lighter for fewer tools, the full class colour
+from six tools up (`config/support_ramp.tsv`). A conflict at class level or
+above is black at every count, as in the element tracks. The same count has the
+same shade in every lane. Nothing is filtered: a one-tool segment is drawn at
 the same height as a four-tool one, and segments of a few bases are kept,
 because they are where two tools place a boundary differently.
 
 `segment_all` also cuts where a tool's class, vote or evidence changes. In the
-default `mask` mode those cuts are removed: adjacent runs with the same tool
-set are joined. The joined run takes these values:
+default `mask+colour` mode most of those cuts are removed: adjacent runs with
+the same tool set and the same display colour are joined. A change from one
+LTR superfamily to another does not cut, because both are the LTR colour; a
+change from LINE to LTR does. The joined run takes these values:
 
 | Value | Rule inside a joined run |
 |---|---|
@@ -130,6 +136,13 @@ set are joined. The joined run takes these values:
 | eligible tools | length-weighted mode |
 | mean divergence | length-weighted mean of the sub-runs that have a value |
 | per-tool class | each tool's distinct classes in genomic order, joined with ` > ` |
+
+In `mask` mode runs are joined on the tool set alone, and a joined run is
+coloured by the classification its sub-runs share. That hides a class
+covering a few bases inside a longer run: at `OX637609.1:15,019,044` four
+bases of LINE consensus were joined to 345 bases of disputed ClassI and drawn
+grey, while the element track drew the same four bases green. Cutting on
+colour is the default for that reason.
 
 ### The element: the compact view
 
@@ -157,9 +170,23 @@ Two guards keep elements honest:
 - **Conflict state must match to merge.** Class compatibility alone over-fuses:
   a truncated consensus path is a prefix of a longer one, so a conflicted stretch
   would absorb a clean neighbouring element and poison its classification.
+  There are three states: no conflict, conflict below class level, and conflict
+  at class level or above (the one drawn black). A stretch where tools dispute
+  Class I against Class II therefore does not merge with a neighbour where
+  they only differ on superfamily.
+- **Slivers do not decide an element's conflict.** The element takes the
+  shallowest conflict among its runs longer than the sliver threshold. A few
+  bases of class conflict at a boundary stay visible in the segment track and
+  do not turn the whole element black. An element made only of slivers uses
+  all of its runs.
 
-The element algorithm is the one the former single `repeatSummary` track
-used. It now runs once per lane on that lane's tools.
+Before these two rules, the element at `OX637609.1:14,998,063-14,998,395` was
+drawn black for 332 bp, although four tools call its 151 bp core DNA/TIR and
+only its flank is disputed at class level.
+
+Apart from the two conflict rules above, the element algorithm is the one
+the former single `repeatSummary` track used. It now runs once per lane on
+that lane's tools.
 
 ### Build-time checks
 
@@ -168,8 +195,9 @@ The CLI aborts if any of these fails, for any lane:
 1. The segment bigBed, the element bigBed and the lane segmentation cover the
    same number of bases (`basesCovered`). No bases are lost or invented by
    joining or merging.
-2. In `mask` mode, no two adjacent segment features name the same supporting
-   tools.
+2. No two adjacent segment features have the same supporting tools and the
+   same colour (`mask+colour` mode), or the same supporting tools (`mask`
+   mode).
 3. `1 <= nSupport <= nEligible`, and `nSupport` equals the number of tools in
    `supportingTools`.
 4. `supportingTools` names only tools of the lane.
@@ -294,7 +322,7 @@ downweights that tool's **classification vote**. It never affects that tool's
 One file per lane: `repeatSegCombined.bb`, `repeatSegTE.bb`,
 `repeatSegTandem.bb`. `name` is the number of supporting tools, `score` is
 that number as a fraction of the lane's tools that ran (x1000), `itemRgb` is
-the count colour, and thickStart/thickEnd equal chromStart/chromEnd. Beyond
+the class colour shaded by that number, and thickStart/thickEnd equal chromStart/chromEnd. Beyond
 BED9:
 
 | Field | Type | Meaning |

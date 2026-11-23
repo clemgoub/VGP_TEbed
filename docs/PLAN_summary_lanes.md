@@ -11,7 +11,7 @@ The single pooled, element-merged `repeatSummary` track is replaced by **six
 summary tracks**: two designs x three lanes. The lanes are **combined**, **TE
 tools** and **tandem tools**. Design A (**segments**, new) emits a feature
 wherever the set of the lane's supporting tools changes, labelled with the tool
-count and coloured by count. Design B (**elements**, existing) is the current
+count and coloured by class, lighter for fewer tools. Design B (**elements**, existing) is the current
 `merge_for_display` -> `core_runs` -> `build_summary_bed` path, unchanged in
 algorithm but run once per lane instead of once over all tools. Per-tool detail
 tracks, the bigWig signals and `toolUnique` are out of scope and stay as they
@@ -25,7 +25,7 @@ Settled by the user:
 |---|---|
 | S1 | Keep both designs; each is built as 3 lanes: combined, TE, tandem. |
 | S2 | Segments: cut wherever the lane's supporting-tool set changes, even inside one locus (slide example 1\|4\|3\|2). Gaps stay empty. |
-| S3 | Segment label = tool count; colour = count, light to dark blue. Nothing filtered: a 1-tool segment is drawn at the same height as a 4-tool one. |
+| S3 | Segment label = tool count. Colour = consensus class, as in the element tracks, lighter for fewer tools (changed on 2026-11-19 from a blue count ramp, so that the two designs share one colour per class). Nothing filtered: a 1-tool segment is drawn at the same height as a 4-tool one. |
 | S4 | Click/hover reads `k of N eligible tools · agree to <depth>`, N = eligible tools of the lane. Disagreement is displayed, never resolved away. |
 | S5 | WindowMasker is excluded from class-agreement counts (it already abstains: every WM row maps to bare `repeat`). |
 | S6 | Per-tool detail tracks unchanged. |
@@ -37,7 +37,7 @@ Still open. Implement the **default** and make each switchable from config
 |---|---|---|---|
 | D1 | Does WindowMasker count toward support in the combined lane? | **No.** WM stays as a per-tool track only. | Combined lane features: 12.27 M with WM vs 5.05 M without (x2.4). |
 | D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | not measured |
-| D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask only.** Adjacent runs with the same lane mask are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). |
+| D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask plus class colour** (changed on 2026-11-20 from bitmask only, after the colour of segments became the class colour). Adjacent runs with the same lane mask and the same display colour are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). |
 | D4 | Slivers of 20 bp or less in the segment design? | **Kept**, which is the point of the design. `--sliver` applies to the element design only. | 41 % of combined (no WM) and TE segments are 20 bp or less. |
 
 Feature counts per lane (bitmask-only segmentation, goby, 10-tool build of
@@ -134,7 +134,7 @@ explicitly, so a lane's `supportingTools` can only name that lane's tools.
 | score | `round(1000 * nSupport / n_lane_tools_ran)` |
 | strand | `.` |
 | thickStart, thickEnd | chromStart, chromEnd (always full height: S3) |
-| itemRgb | absolute-count blue ramp (section 5.4) |
+| itemRgb | class colour shaded by absolute count (section 5.4) |
 | nSupport | popcount of the lane mask |
 | nEligible | from `add_eligibility` on the lane (already unions the observed mask, so nSupport <= nEligible) |
 | supportingTools | lane tools present, comma-separated, in manifest order |
@@ -149,7 +149,8 @@ explicitly, so a lane's `supportingTools` can only name that lane's tools.
 
 After `segment_all` (whose `_encode_runs` also splits on class, vote and
 evidence changes), merge **adjacent** rows (same chrom, end == next start)
-whose lane `mask` is identical. Nothing else is a merge key. Inside a
+whose lane `mask` and display colour (class colour of the consensus, or the
+conflict colour) are identical. Nothing else is a merge key. Inside a
 coalesced run:
 
 * `agree_depth` = minimum over sub-runs; `conflict_depth` = shallowest
@@ -159,22 +160,29 @@ coalesced run:
 * `nEligible` = length-weighted mode (as in `merge_for_display`).
 * `mean_div` = length-weighted mean of non-NaN sub-runs.
 
-Implement as `summary.coalesce_by_mask(seg_l, mode="mask")`, with
-`mode="mask+class"` returning `seg_l` unchanged (the D3 alternative).
-Expose it as `--segment-split {mask,mask+class}`.
+Implemented as `summary.coalesce_by_mask`, with three modes exposed as
+`--segment-split {mask+colour,mask,mask+class}`: `mask+colour` is the default
+above, `mask` merges on the lane mask alone (the first D3 default), and
+`mask+class` keeps every row of `seg_l`.
 
-### 5.4 Colour ramp
+### 5.4 Colour
 
-The same count has the same colour in every lane. ColorBrewer Blues, darkest
-end, starting light enough to be visible on white:
+The hue is the consensus class colour from `config/palette.tsv`, the same as
+in the element tracks. It is mixed with white by tool count, and the same
+count has the same shade in every lane. `shade` is the share of the class
+colour kept:
 
-| nSupport | 1 | 2 | 3 | 4 | 5 | 6 | 7+ |
-|---|---|---|---|---|---|---|---|
-| itemRgb | 198,219,239 | 158,202,225 | 107,174,214 | 66,146,198 | 33,113,181 | 8,81,156 | 8,48,107 |
+| nSupport | 1 | 2 | 3 | 4 | 5 | 6+ |
+|---|---|---|---|---|---|---|
+| shade | 0.30 | 0.45 | 0.60 | 0.75 | 0.88 | 1.00 |
 
-Put the ramp in `config/palette.tsv` (or a new `config/support_ramp.tsv`)
-rather than hard-coding it. Write the ramp into the hub documentation page as
-a legend.
+A conflict at class level or above is drawn in the conflict colour (black),
+unshaded: black at shade 0.45 would be the grey of an unclassified repeat.
+The shades are in `config/support_ramp.tsv`. The hub documentation page shows
+them as a legend, one row per class.
+
+The first version of this brief used a single ColorBrewer Blues ramp by count,
+with no class colour.
 
 ### 5.5 mouseOver
 
@@ -208,6 +216,11 @@ One line, fields in this order:
 | `repeatElemCombined.bb` | `repeatElemCombined` |
 | `repeatElemTE.bb` | `repeatElemTE` |
 | `repeatElemTandem.bb` | `repeatElemTandem` |
+
+Two rules of the element algorithm changed on 2026-11-20, after the tracks
+were viewed on UCSC (see "Element conflict rules" in `docs/DESIGN_NOTES.md`):
+runs merge only within one of three conflict states, and absorbed slivers no
+longer decide an element's conflict. The rest is as described here.
 
 Same `SUMMARY_AS` and the same code path as today, fed `seg_l` and
 `lane_tools`. Two expected behaviour changes, which are improvements and not
@@ -273,8 +286,9 @@ For every lane:
 
 1. bigBed `basesCovered` (segments) == `basesCovered` (elements) == covered bp
    of `seg_l`.
-2. Segments, mask mode: no two adjacent features (end == next start, same
-   chrom) share the same `supportingTools`. Every boundary is a mask change.
+2. Segments: no two adjacent features (end == next start, same chrom) share
+   the same `supportingTools` and the same colour. In mask mode, no two share
+   the same `supportingTools`.
 3. `1 <= nSupport <= nEligible`, and `nSupport == len(supportingTools)`.
 4. `supportingTools` contains only the lane's tools; WindowMasker never
    appears in a lane that excludes it.

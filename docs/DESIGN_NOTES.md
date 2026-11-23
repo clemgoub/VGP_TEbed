@@ -234,6 +234,30 @@ and `4`. It shows where the tool set changes and resolves nothing, and it has ma
 more features. Both are kept: the segments as the evidence
 view, the elements as the compact view.
 
+**One colour per class in both designs.** Segments were first coloured by
+tool count alone, on a blue ramp. They now take the class colour of the
+element tracks, mixed with white where fewer tools call the repeat, so a
+class has the same hue in both views. A class conflict stays black at every
+count, because a lighter black is the grey of an unclassified repeat.
+
+**Segments cut on colour as well as on tool set.** Joining runs on the tool
+set alone left one colour to choose for runs whose class changed inside. The
+segment rule took the class the sub-runs share and the element rule takes the
+deepest class present, so the two tracks could colour the same bases
+differently (seen at `OX637609.1:15,019,044`). A segment now also ends where
+the class colour changes, and no choice is needed.
+
+**Element conflict rules.** An element used to merge any conflicted run
+with any other conflicted run, then take the shallowest conflict found
+anywhere inside it. A class-level dispute on a flank therefore marked a core
+on which every tool agreed at order level, and one absorbed sliver with a
+class conflict marked its whole element. In the goby combined lane, 141.3 Mb
+were in elements drawn as class conflicts, while 95.7 Mb had a class-level
+conflict in their own segments. Two rules changed: runs merge only within
+one of three conflict states (none, below class level, class level or above),
+and the element's conflict is the shallowest among its runs longer than the
+sliver threshold.
+
 **Why lanes.** A pooled count mixes tools that cannot call the same things. A
 tandem finder cannot call an LTR element and an LTR finder cannot call a
 satellite, so "3 tools" in a pooled track does not say which kind of

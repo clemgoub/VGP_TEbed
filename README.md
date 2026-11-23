@@ -49,7 +49,7 @@ A UCSC-style assembly track hub (also loadable in IGV) containing:
 
 | Track | What it shows |
 |---|---|
-| **repeatSeg\<Lane\>** | one feature per change of the supporting-tool set, labelled and coloured by the number of tools; hovering gives each tool's class and how deeply they agree |
+| **repeatSeg\<Lane\>** | one feature per change of the supporting-tool set, labelled with the number of tools and coloured by class, lighter where fewer tools agree; hovering gives each tool's class and how deeply they agree |
 | **repeatElem\<Lane\>** | compact view: adjacent compatible segments merged into one feature per element, with thick/thin geometry showing where the tools agree on boundaries |
 | **repeatSupport**, **repeatSupportFrac** | per-base signals at full resolution, not display-merged |
 | **repeatDivergenceHeat** | divergence from the family consensus, RepeatMasker-style shading (dark = 0%, light = 40%+); the quantitative `repeatDivergence.bw` is still built and drives the IGV heatmap |

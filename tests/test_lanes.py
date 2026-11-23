@@ -27,7 +27,7 @@ CARTOON = [
 ]
 
 
-def build_tables(tmp_path, hits_spec, segment_split="mask"):
+def build_tables(tmp_path, hits_spec, segment_split="mask+colour"):
     """Run *hits_spec* [(tool, start, end, class)] through every default lane.
 
     Returns {lane_id: (seg_l, seg_bed, elem_bed, lane_tools)}.
@@ -101,10 +101,29 @@ def test_cartoon_hovers_te(cartoon):
     assert hover(te, 6000, 7200).startswith("1 of 3 eligible TE tools")
 
 
-def test_segment_colour_follows_count(cartoon):
+def test_segment_colour_is_class_shaded_by_count(cartoon):
     te = cartoon["te"][1]
     ramp = vocab.SupportRamp.load(os.path.join(CFG, "support_ramp.tsv"))
-    assert list(te.itemRgb) == [ramp.color_for(int(n)) for n in te.name]
+    palette = vocab.Palette.load(os.path.join(CFG, "palette.tsv"))
+    assert list(te.itemRgb) == [
+        ramp.color_for(palette.color_for(p), int(n))
+        for p, n in zip(te.consensusClass, te.name)]
+    # one class, four counts: four shades, lighter with fewer tools
+    ltr = te[te.consensusClass.str.contains("LTR")].drop_duplicates("name")
+    blue = {int(n): int(c.split(",")[0]) for n, c in zip(ltr.name, ltr.itemRgb)}
+    assert blue[1] > blue[2] > blue[3] > blue[4]
+    # the DNA element keeps its own hue
+    dna = te[te.chromStart == 6000].itemRgb.iloc[0]
+    assert dna == ramp.color_for(palette.color_for("repeat:TE:ClassII:TIR:hAT"), 1)
+
+
+def test_full_shade_is_the_element_colour():
+    ramp = vocab.SupportRamp.load(os.path.join(CFG, "support_ramp.tsv"))
+    assert ramp.color_for("31,119,180", 99) == "31,119,180"
+
+
+def test_segments_are_full_height(cartoon):
+    te = cartoon["te"][1]
     assert (te.thickStart == te.chromStart).all() and (te.thickEnd == te.chromEnd).all()
 
 
@@ -154,11 +173,28 @@ def test_homology_tandem_call_conflicts_inside_te_lane(tmp_path):
     t = build_tables(tmp_path, [("rm2", 100, 400, "Simple_repeat"),
                                 ("pantera", 100, 400, "LTR/Gypsy")])
     assert "disagree at TE vs tandem" in hover(t["te"][1], 100, 400)
+    assert t["te"][1].itemRgb.iloc[0] == summary.CONFLICT_RGB
     assert t["te"][2].conflict.iloc[0] == "TE vs tandem"
     assert len(t["tandem"][1]) == 0
 
 
-def test_mask_mode_folds_class_changes(tmp_path):
+def test_segments_cut_where_the_class_colour_changes(tmp_path):
+    # one tool throughout, so the tool set never changes; LINE is green and
+    # LTR is blue in the palette
+    spec = [("rm2", 100, 300, "LINE/L1"), ("rm2", 300, 500, "LTR/Gypsy")]
+    (tmp_path / "a").mkdir()
+    cut = build_tables(tmp_path / "a", spec)
+    assert seg_list(cut["te"][1]) == ["100-300:1", "300-500:1"]
+    assert cut["te"][1].itemRgb.nunique() == 2
+    assert summary.check_lane(*cut["te"]) == []
+    (tmp_path / "b").mkdir()
+    joined = build_tables(tmp_path / "b", spec, segment_split="mask")["te"][1]
+    assert seg_list(joined) == ["100-500:1"]
+    assert joined.perToolClass.iloc[0] == "rm2:LINE/L1 > LTR/Gypsy"
+
+
+def test_same_colour_class_changes_are_folded(tmp_path):
+    # Gypsy and Copia are both LTR blue: no cut in the default mode
     spec = [("rm2", 100, 300, "LTR/Gypsy"), ("rm2", 300, 500, "LTR/Copia")]
     (tmp_path / "a").mkdir()
     mask = build_tables(tmp_path / "a", spec)["te"][1]
@@ -230,3 +266,43 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
                      "--out", str(tmp_path / "igv.xml")]) == 0
     xml = (tmp_path / "igv.xml").read_text()
     assert xml.count("repeatSeg") == 6 and xml.count('visible="false"') == 4
+
+
+# ---- element conflict rules -------------------------------------------------
+
+def test_class_conflict_does_not_spread_to_a_merged_neighbour(tmp_path):
+    # The pattern at OX637609.1:14,998,063-14,998,395. Flank: rm2 says LTR
+    # where pantera and edta say DNA (class conflict). Core: all three say
+    # DNA/TIR and differ only on superfamily.
+    t = build_tables(tmp_path, [
+        ("rm2", 100, 400, "LTR/Gypsy"), ("rm2", 400, 700, "DNA/TcMar-Tc1"),
+        ("pantera", 100, 700, "DNA/TcMar-Tc1"), ("edta", 100, 700, "DNA/DTC")])
+    el = t["te"][2]
+    palette = vocab.Palette.load(os.path.join(CFG, "palette.tsv"))
+    assert list(zip(el.chromStart, el.chromEnd)) == [(100, 400), (400, 700)]
+    flank, core = el.iloc[0], el.iloc[1]
+    assert flank.conflict == "class" and flank.itemRgb == summary.CONFLICT_RGB
+    assert core.conflict == "superfamily"
+    assert core.itemRgb == palette.color_for("repeat:TE:ClassII:TIR")
+    assert (core.thickStart, core.thickEnd) == (400, 700)
+    # the segment track cuts at the same place, for the same reason
+    seg = t["te"][1]
+    assert seg_list(seg) == ["100-400:3", "400-700:3"]
+    assert seg.itemRgb.iloc[0] == summary.CONFLICT_RGB
+    assert seg.itemRgb.iloc[1] != summary.CONFLICT_RGB
+
+
+def test_a_conflicted_sliver_does_not_colour_its_element(tmp_path):
+    # 10 bp where rm2 switches to LTR inside a 600 bp DNA element both tools
+    # otherwise agree on
+    t = build_tables(tmp_path, [
+        ("rm2", 100, 390, "DNA/TcMar-Tc1"), ("rm2", 390, 400, "LTR/Gypsy"),
+        ("rm2", 400, 700, "DNA/TcMar-Tc1"), ("pantera", 100, 700, "DNA/TcMar-Tc1")])
+    el = t["te"][2]
+    assert list(zip(el.chromStart, el.chromEnd)) == [(100, 700)]
+    assert el.conflict.iloc[0] == "none"
+    assert el.itemRgb.iloc[0] != summary.CONFLICT_RGB
+    # the segment track keeps the sliver and shows the conflict there
+    seg = t["te"][1]
+    assert seg_list(seg) == ["100-390:2", "390-400:2", "400-700:2"]
+    assert seg.itemRgb.iloc[1] == summary.CONFLICT_RGB

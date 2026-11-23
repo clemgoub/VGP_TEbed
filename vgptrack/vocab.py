@@ -438,21 +438,32 @@ def load_lanes(path="config/lanes.tsv", tools: "ToolSet | None" = None) -> list[
 
 @dataclass
 class SupportRamp:
-    """itemRgb by supporting-tool count; the last step covers higher counts."""
-    steps: list[tuple[int, str]] = field(default_factory=list)
+    """Shade by supporting-tool count; the last step covers higher counts.
+
+    A shade is the share of a class colour kept when it is mixed with white.
+    """
+    steps: list[tuple[int, float]] = field(default_factory=list)
 
     @classmethod
     def load(cls, path="config/support_ramp.tsv") -> "SupportRamp":
         df, _ = _read_tsv(path)
-        steps = sorted((int(r["n_support"]), r["color"].strip())
+        steps = sorted((int(r["n_support"]), float(r["shade"]))
                        for _, r in df.iterrows())
         if not steps:
-            raise ValueError(f"{path}: no colour steps defined")
+            raise ValueError(f"{path}: no shade steps defined")
+        if any(not 0 < f <= 1 for _, f in steps):
+            raise ValueError(f"{path}: shade must be above 0 and at most 1")
         return cls(steps)
 
-    def color_for(self, n: int) -> str:
-        rgb = self.steps[0][1]
-        for k, c in self.steps:
+    def shade_for(self, n: int) -> float:
+        shade = self.steps[0][1]
+        for k, f in self.steps:
             if n >= k:
-                rgb = c
-        return rgb
+                shade = f
+        return shade
+
+    def color_for(self, rgb: str, n: int) -> str:
+        """*rgb* ("r,g,b") mixed with white at the shade for *n* tools."""
+        f = self.shade_for(n)
+        return ",".join(str(round(255 - (255 - int(c)) * f))
+                        for c in rgb.split(","))

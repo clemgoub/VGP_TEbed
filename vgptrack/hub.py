@@ -105,7 +105,8 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("    parent repeatConsensus")
     A("    compositeTrack on")
     A("    shortLabel Repeat support segments")
-    A("    longLabel One feature per change of supporting-tool set; label = tool count")
+    A("    longLabel One feature per change of supporting-tool set; label = tool count, "
+      "colour = class (lighter = fewer tools)")
     A("    type bigBed 9 +")
     A("    itemRgb on")
     A("    visibility pack")
@@ -334,7 +335,7 @@ conventions and methods.</p>
 """
 
 
-def _lane_docs(lanes, ramp, settings, tools) -> str:
+def _lane_docs(lanes, ramp, settings, tools, palette=None) -> str:
     """HTML for the two summary designs, the lanes, the ramp and the settings."""
     if not lanes:
         return ""
@@ -349,27 +350,46 @@ def _lane_docs(lanes, ramp, settings, tools) -> str:
     outside_txt = (
         f"<p>Not counted in any lane, shown as a per-tool track only: "
         f"<b>{', '.join(outside)}</b>.</p>" if outside else "")
-    ramp_cells = ""
-    if ramp is not None:
+    # Legend: one row per class colour, one column per tool count.
+    ramp_rows = ""
+    if ramp is not None and palette is not None:
         last = len(ramp.steps) - 1
-        ramp_cells = "".join(
-            f'<td style="background:rgb({c});color:{"#fff" if i >= 3 else "#000"};'
-            f'padding:2px 10px">{k}{"+" if i == last else ""}</td>'
-            for i, (k, c) in enumerate(ramp.steps))
+        head = "".join(f"<th>{k}{'+' if i == last else ''}</th>"
+                       for i, (k, _) in enumerate(ramp.steps))
+        seen, body = set(), []
+        for _, rgb, label in sorted(palette.rules, key=lambda r: r[2]):
+            if rgb in seen:
+                continue
+            seen.add(rgb)
+            cells = "".join(
+                f'<td style="background:rgb({ramp.color_for(rgb, k)});'
+                f'padding:2px 14px">&nbsp;</td>' for k, _ in ramp.steps)
+            body.append(f"<tr><td>{label}</td>{cells}</tr>")
+        black = "".join(
+            f'<td style="background:rgb({palette.conflict_color});'
+            f'padding:2px 14px">&nbsp;</td>' for _ in ramp.steps)
+        body.append(f"<tr><td>Class conflict</td>{black}</tr>")
+        ramp_rows = (f"<tr><th>Class</th>{head}</tr>\n" + "\n".join(body))
     settings = settings or {}
-    split = settings.get("segment_split", "mask")
-    split_txt = ("only where the set of supporting tools changes"
-                 if split == "mask" else
-                 "where the set of supporting tools changes, and also where "
-                 "one tool's classification changes")
+    split = settings.get("segment_split", "mask+colour")
+    split_txt = {
+        "mask+colour": "where the set of supporting tools changes, and where "
+                       "the class colour changes",
+        "mask": "only where the set of supporting tools changes",
+        "mask+class": "where the set of supporting tools changes, and also "
+                      "where one tool's classification changes",
+    }[split]
     return f"""<h2>Summary tracks</h2>
 <p>The same evidence is drawn in two ways. Each is built once per lane, and a
 lane counts only its own tools.</p>
 
 <h3>Repeat support segments</h3>
 <p>A new feature starts {split_txt}. The label is the number of tools calling
-a repeat there, and the colour follows the same number:</p>
-<table><tr>{ramp_cells}</tr></table>
+a repeat there. The colour is the consensus class, as in the element tracks,
+and it is lighter where fewer tools call the repeat. Columns are tool
+counts:</p>
+<table>{ramp_rows}</table>
+<p>A conflict at class level or above is black at every count.</p>
 <p>Nothing is filtered. A segment called by one tool is drawn at the same
 height as one called by all of them, and segments of a few bases are kept:
 they are where two tools place a boundary differently. Bases that no tool of
@@ -410,13 +430,13 @@ the hover.</p>
 
 
 def write_docs(outdir: str, assembly: str, cmap, tools, lanes=None, ramp=None,
-               settings=None) -> str:
+               settings=None, palette=None) -> str:
     """Per-assembly track documentation page (UCSC requires one per track; a
     single shared page referenced by every stanza satisfies this)."""
     rows = "\n".join(
         f"<tr><td>{t.tool_id}</td><td>{t.short_label}</td>"
         f"<td>{t.version}</td><td>{t.scope}</td></tr>" for t in tools)
-    lane_html = _lane_docs(lanes, ramp, settings, tools)
+    lane_html = _lane_docs(lanes, ramp, settings, tools, palette)
     html = f"""<h2>Description</h2>
 <p><b>Status: working tracks.</b> These tracks exist to curate the VGP
 transposable-element and repeat families and are under active development.

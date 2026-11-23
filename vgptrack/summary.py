@@ -103,9 +103,17 @@ def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
     it; they diverged once (thickStart landed outside its element) and must
     not again. An element is a maximal run of genomically adjacent segments
     whose consensus classes are COMPATIBLE (one path a prefix of the other)
-    and whose conflict state matches: a conflicted stretch never merges into
+    and whose conflict state matches. There are three states: no conflict,
+    conflict below class level, and conflict at class level or above (the
+    one drawn in the conflict colour). A conflicted stretch never merges into
     an unconflicted one (compatibility alone fuses a Jockey segment with a
-    neighbouring class-conflicted `repeat:TE` truncation).
+    neighbouring class-conflicted `repeat:TE` truncation), and a
+    class-conflicted stretch never merges into one whose tools only differ
+    on superfamily. With two states the latter did merge, and the element
+    then took the class conflict for its whole length: at
+    OX637609.1:14,998,063-14,998,395 a 151 bp core that four tools call
+    DNA/TIR was drawn as "Class disputed" because of its 181 bp flank
+    (user-reported).
 
     Slivers (<= sliver_bp, boundary jitter between tools) never start a new
     group -- but must not BRIDGE a genuine class change either. The old rule
@@ -131,7 +139,7 @@ def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
         own[0] = True
     src_idx = np.maximum.accumulate(np.where(own, np.arange(n), -1))
     cp_eff = cp[src_idx]
-    cf_eff = (cf < 0)[src_idx]
+    cf_eff = conflict_state(cf)[src_idx]
     compat = np.zeros(n, dtype=bool)
     compat[1:] = np.fromiter(
         (a.startswith(b) or b.startswith(a)
@@ -140,6 +148,31 @@ def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
     same_conflict = np.zeros(n, dtype=bool)
     same_conflict[1:] = cf_eff[1:] == cf_eff[:-1]
     return np.cumsum(~(adj & compat & same_conflict)) - 1
+
+
+def conflict_state(conflict_depth) -> np.ndarray:
+    """0 = no conflict, 1 = conflict below class level, 2 = conflict at class
+    level or above. State 2 is what the tracks draw in the conflict colour."""
+    cd = np.asarray(conflict_depth)
+    return np.where(cd < 0, 0, np.where(cd <= 2, 2, 1)).astype(np.int8)
+
+
+def _element_conflict(gid, conflict_depth, lens, sliver_bp) -> np.ndarray:
+    """Shallowest conflict among an element's runs longer than *sliver_bp*.
+
+    Absorbed slivers are left out: a few bases of class conflict at a
+    boundary must not turn a whole element into a class conflict. An element
+    made only of slivers falls back to all of its runs. -1 = no conflict.
+    """
+    cd = np.asarray(conflict_depth).astype(np.int64)
+    starts = np.flatnonzero(np.r_[True, gid[1:] != gid[:-1]])
+    big = np.asarray(lens) > sliver_bp
+    none = 127
+    m_big = np.minimum.reduceat(np.where((cd >= 0) & big, cd, none), starts)
+    m_all = np.minimum.reduceat(np.where(cd >= 0, cd, none), starts)
+    has_big = np.maximum.reduceat(big.astype(np.uint8), starts) > 0
+    out = np.where(has_big, m_big, m_all)
+    return np.where(out == none, -1, out)
 
 
 def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
@@ -196,13 +229,14 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
         # Deepest consensus reached anywhere in the element. Compatibility is
         # the merge condition, so the deepest path subsumes all the others.
         "agree_depth": g.agree_depth.max().to_numpy(),
-        # SHALLOWEST conflict anywhere in the element is the honest summary: an
-        # element containing one base of Class I / Class II disagreement is
-        # class-conflicted. Using max() reported the mildest conflict present,
-        # which understated disagreement.
-        "conflict_depth": g.conflict_depth.apply(
-            lambda s: (lambda v: v[v >= 0].min() if (v >= 0).any() else -1)(s.to_numpy())
-        ).to_numpy(),
+        # SHALLOWEST conflict among the element's runs, not the mildest:
+        # max() understated disagreement. Absorbed slivers do not count (see
+        # _element_conflict): they are boundary jitter, and letting one base
+        # of Class I / Class II disagreement decide marked 45.6 Mb of the
+        # goby combined lane as class-conflicted without a class conflict of
+        # its own.
+        "conflict_depth": _element_conflict(gid, seg.conflict_depth.to_numpy(),
+                                            lens, sliver_bp),
         "core_bp": g._peak.sum().to_numpy(),
         "_wsum": g._w.sum().to_numpy(),
     })
@@ -612,7 +646,7 @@ SEGMENT_AS = """table repeatSegments
     char[1] strand;         "Always ."
     uint    thickStart;     "Same as chromStart"
     uint    thickEnd;       "Same as chromEnd"
-    uint    reserved;       "RGB colour by number of supporting tools"
+    uint    reserved;       "RGB colour by consensus class, lighter for fewer tools"
     uint    nSupport;       "Number of distinct tools calling a repeat here"
     uint    nEligible;      "Number of the lane's tools able to call this class"
     lstring supportingTools; "Which tools call a repeat here"
@@ -625,7 +659,7 @@ SEGMENT_AS = """table repeatSegments
     )
 """
 
-SEGMENT_SPLITS = ("mask", "mask+class")
+SEGMENT_SPLITS = ("mask+colour", "mask", "mask+class")
 
 
 def short_class(path: str) -> str:
@@ -645,15 +679,31 @@ def short_class(path: str) -> str:
     return "/".join(parts)
 
 
+def _base_rgb(consensus_path, conflict_depth, palette) -> np.ndarray:
+    """Unshaded display colour: the class colour of the consensus path, or
+    the conflict colour where tools disagree at class level or above."""
+    uniq, inv = np.unique(np.asarray(consensus_path).astype(str), return_inverse=True)
+    rgb = np.array([palette.color_for(p) for p in uniq], dtype=object)[inv]
+    cd = np.asarray(conflict_depth)
+    rgb[(cd >= 0) & (cd <= 2)] = CONFLICT_RGB
+    return rgb
+
+
 def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
-                     mode: str = "mask") -> pd.DataFrame:
+                     mode: str = "mask+colour", palette=None) -> pd.DataFrame:
     """Merge adjacent segments that share one supporting-tool set.
 
     ``segment_all`` also cuts where a tool's class, vote or evidence changes.
-    With ``mode="mask"`` those cuts are removed: adjacent rows (same chrom,
-    end == next start) with an identical ``mask`` become one row, and nothing
-    else is a merge key. ``mode="mask+class"`` keeps every row of *seg* and
-    only reshapes it to the same columns.
+    Three modes decide which of those cuts survive:
+
+      mask+colour  adjacent rows (same chrom, end == next start) merge when
+                   they have the same ``mask`` and the same display colour,
+                   so a segment has one tool set and one class colour
+      mask         adjacent rows merge on ``mask`` alone; the colour is then
+                   that of the classification the sub-runs share
+      mask+class   every row of *seg* is kept and only reshaped
+
+    ``base_rgb`` is the unshaded colour of each output row.
 
     Inside a merged run:
       agree_depth     minimum over the sub-runs, lowered further to the depth
@@ -679,17 +729,25 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
     n = len(seg)
     cols = (["chrom", "chromStart", "chromEnd", "mask", "n_support", "n_eligible",
              "agree_depth", "conflict_depth", "consensus_path", "mean_div",
-             "counted_mask", "gated_mask"] + [f"lab_{t.tool_id}" for t in tools])
+             "base_rgb", "counted_mask", "gated_mask"]
+            + [f"lab_{t.tool_id}" for t in tools])
+    if palette is None:
+        raise ValueError("coalesce_by_mask needs the palette to colour segments")
     if n == 0:
         return pd.DataFrame(columns=cols)
 
     chrom = seg.chrom.to_numpy()
     s = seg.chromStart.to_numpy(); e = seg.chromEnd.to_numpy()
     mask = seg["mask"].to_numpy()
+    row_rgb = _base_rgb(seg.consensus_path.to_numpy(),
+                        seg.conflict_depth.to_numpy(), palette)
     new = np.ones(n, dtype=bool)
-    if mode == "mask":
-        new[1:] = ~((chrom[1:] == chrom[:-1]) & (s[1:] == e[:-1]) &
-                    (mask[1:] == mask[:-1]))
+    if mode in ("mask", "mask+colour"):
+        same = ((chrom[1:] == chrom[:-1]) & (s[1:] == e[:-1]) &
+                (mask[1:] == mask[:-1]))
+        if mode == "mask+colour":
+            same &= row_rgb[1:] == row_rgb[:-1]
+        new[1:] = ~same
     starts = np.flatnonzero(new)
     last = np.append(starts[1:], n) - 1
     gid = np.cumsum(new) - 1
@@ -738,6 +796,12 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
         "consensus_path": paths[cons_out],
         "mean_div": np.where(dn > 0, dsum / np.maximum(dn, 1), np.nan),
     })
+    # With mask+colour every sub-run has the run's colour, so the first one
+    # gives it. Two paths of one colour can share only a shallower, differently
+    # coloured prefix (LTR and PLE are both blue, ClassI is grey), which is why
+    # the colour is not recomputed from the shared consensus here.
+    out["base_rgb"] = (row_rgb[starts] if mode != "mask" else
+                       _base_rgb(out.consensus_path.to_numpy(), conflict, palette))
 
     vote = seg.vote_mask.to_numpy()
     no_conflict = cd < 0
@@ -792,8 +856,11 @@ def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
 
     ``runs`` comes from :func:`coalesce_by_mask`; ``tools`` is the lane's
     ToolSet restricted to the tools that ran. The feature name is the number
-    of supporting tools and the colour follows the same number, so a 1-tool
-    segment is drawn like any other and nothing is filtered.
+    of supporting tools. The colour is ``base_rgb`` (the consensus class
+    colour of the element tracks) mixed with white according to the same
+    number (*ramp*), so both designs use one colour per class. The conflict
+    colour is never shaded.
+    A 1-tool segment is drawn at full height and nothing is filtered.
     """
     tools = list(tools)
     cols = ["chrom", "chromStart", "chromEnd", "name", "score", "strand",
@@ -854,6 +921,12 @@ def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
     mouse = head + " | " + per_tool
     mouse = np.where(div_str != "not reported", mouse + " | div " + div_str, mouse)
 
+    combo = pd.DataFrame({"c": runs.base_rgb.to_numpy().astype(str), "n": ns})
+    codes, uniq = pd.factorize(pd.MultiIndex.from_frame(combo))
+    item_rgb = np.array(
+        [c if c == CONFLICT_RGB else ramp.color_for(c, int(k)) for c, k in uniq],
+        dtype=object)[codes]
+
     start = runs.chromStart.to_numpy(); end = runs.chromEnd.to_numpy()
     return pd.DataFrame({
         "chrom": runs.chrom.to_numpy(),
@@ -864,8 +937,7 @@ def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
         "strand": ".",
         "thickStart": start,
         "thickEnd": end,
-        "itemRgb": np.array([ramp.color_for(k) for k in range(int(ns.max()) + 1)],
-                            dtype=object)[ns],
+        "itemRgb": item_rgb,
         "nSupport": ns,
         "nEligible": ne,
         "supportingTools": supporting,
@@ -894,11 +966,12 @@ def covered_bp(df: pd.DataFrame) -> int:
 
 
 def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFrame,
-               tools, split: str = "mask") -> list[str]:
+               tools, split: str = "mask+colour") -> list[str]:
     """Consistency checks on one lane's two tables. Returns error strings.
 
     1. segments, elements and the lane segmentation cover the same bases
-    2. in mask mode, no two adjacent segments share a supporting-tool set
+    2. no two adjacent segments share a supporting-tool set (mask mode), or
+       a supporting-tool set and a colour (mask+colour mode)
     3. 1 <= nSupport <= nEligible, and nSupport == len(supportingTools)
     4. supportingTools names only the lane's tools
     """
@@ -913,13 +986,19 @@ def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFram
         return errs
     b = seg_bed.sort_values(["chrom", "chromStart"], kind="stable")
     st = b.supportingTools.to_numpy()
-    if split == "mask" and len(b) > 1:
+    if split in ("mask", "mask+colour") and len(b) > 1:
         dup = ((b.chrom.to_numpy()[1:] == b.chrom.to_numpy()[:-1]) &
                (b.chromStart.to_numpy()[1:] == b.chromEnd.to_numpy()[:-1]) &
                (st[1:] == st[:-1]))
+        if split == "mask+colour":
+            # same tools means same count, hence same shade: equal itemRgb
+            # is equal class colour
+            rgb = b.itemRgb.to_numpy()
+            dup &= rgb[1:] == rgb[:-1]
         if dup.any():
             errs.append(f"{int(dup.sum())} adjacent segment pair(s) share the "
-                        "same supportingTools")
+                        "same supportingTools"
+                        + (" and colour" if split == "mask+colour" else ""))
     ns = b.nSupport.to_numpy(); ne = b.nEligible.to_numpy()
     if ((ns < 1) | (ns > ne)).any():
         errs.append(f"{int(((ns < 1) | (ns > ne)).sum())} segment(s) violate "

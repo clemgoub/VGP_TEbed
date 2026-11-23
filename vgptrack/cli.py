@@ -48,7 +48,7 @@ def _write_bigbed(df: pd.DataFrame, name: str, as_text: str, standard: int,
 
 
 def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
-                segment_split: str = "mask", conflict_threshold: int = 3):
+                segment_split: str = "mask+colour", conflict_threshold: int = 3):
     """Segment one lane on its own tools and build its two summary tables.
 
     Returns (seg_l, seg_bed, elem_bed, lane_tools). The lane is segmented
@@ -69,7 +69,8 @@ def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
     seg_l = segment.segment_all(lane_hits, lane_tools, reg, sizes,
                                 conflict_depth_threshold=conflict_threshold)
     seg_l = segment.add_eligibility(seg_l, lane_tools, reg)
-    runs = summary.coalesce_by_mask(seg_l, lane_tools, reg, mode=segment_split)
+    runs = summary.coalesce_by_mask(seg_l, lane_tools, reg, mode=segment_split,
+                                    palette=palette)
     seg_bed = summary.build_segment_bed(runs, lane, lane_tools, ramp)
     elem = summary.merge_for_display(seg_l, sliver_bp=sliver)
     ts, te = summary.core_runs(seg_l, elem, sliver_bp=sliver)
@@ -269,7 +270,7 @@ def build(args: argparse.Namespace) -> int:
                       tools=list(tools), vocab_version=cmap.version, lanes=lanes)
     hub.write_docs(outdir, args.assembly, cmap, ran, lanes=lanes, ramp=ramp,
                    settings={"segment_split": args.segment_split,
-                             "sliver": args.sliver})
+                             "sliver": args.sliver}, palette=palette)
 
     hub.write_hub_files(args.out, args.assembly, args.twobit,
                         email=args.email, description=args.description,
@@ -342,11 +343,13 @@ def main(argv=None) -> int:
     b.add_argument("--lanes", default="config/lanes.tsv",
                    help="summary lane table (default: config/lanes.tsv)")
     b.add_argument("--support-ramp", default="config/support_ramp.tsv",
-                   help="segment colour by tool count")
-    b.add_argument("--segment-split", choices=summary.SEGMENT_SPLITS, default="mask",
-                   help="segment tracks: cut where the supporting-tool set "
-                        "changes (mask, default), or also where a tool's class "
-                        "changes (mask+class)")
+                   help="segment shade by tool count (the hue is the class colour)")
+    b.add_argument("--segment-split", choices=summary.SEGMENT_SPLITS,
+                   default="mask+colour",
+                   help="segment tracks: cut where the supporting-tool set or "
+                        "the class colour changes (mask+colour, default), only "
+                        "where the tool set changes (mask), or wherever any "
+                        "tool's class changes (mask+class)")
     b.add_argument("--no-check", action="store_true", help="skip hubCheck")
     # A distinct --hub-name makes a hub that coexists with the shared one on
     # hubSpace: separate folder, separate hub identity, so a saved session
