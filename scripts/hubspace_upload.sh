@@ -60,14 +60,21 @@ if [ -f "$HUBDIR/.hubtools.files.json" ] && \
     rm -f "$HUBDIR/.hubtools.files.json"
 fi
 
-"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i "$HUBDIR"
+# hubtools prints the metadata of every upload, and that metadata holds the
+# API key. Mask the key so it reaches neither the terminal nor a log file.
+hubtools_up() {
+    "$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i "$HUBDIR" 2>&1 \
+        | sed -E "s/('apiKey': ')[^']*'/\\1<hidden>'/g"
+}
+
+hubtools_up
 
 # hubSpace appends an auto-generated track stanza to the SERVED hub.txt for
 # every file uploaded after it (observed: 17 junk stanzas incl. 'type NA' for
 # igv_session.xml). Re-uploading hub.txt LAST, alone, replaces the mangled
 # copy with our clean one. Touch defeats the mtime cache for just this file.
 touch "$HUBDIR/hub.txt"
-"$VENV/bin/python" ./bin/hubtools up "$HUBNAME" -i "$HUBDIR"
+hubtools_up
 echo
 echo "verify the served hub.txt is clean (should be 7 lines, no track stanzas):"
 curl -s "https://genome.ucsc.edu/hubspace/a1/cgoubert/$HUBNAME/hub.txt" | head -12
