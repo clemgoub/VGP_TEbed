@@ -306,3 +306,20 @@ def test_a_conflicted_sliver_does_not_colour_its_element(tmp_path):
     seg = t["te"][1]
     assert seg_list(seg) == ["100-390:2", "390-400:2", "400-700:2"]
     assert seg.itemRgb.iloc[1] == summary.CONFLICT_RGB
+
+
+def test_element_support_never_exceeds_eligible(tmp_path):
+    # A tandem finder overlaps 40 bp of a 600 bp DNA element two homology
+    # tools agree on. Three tools meet at those bases; two are eligible over
+    # the rest. Without the clamp in merge_for_display the element reads
+    # nSupport 3, nEligible 2.
+    t = build_tables(tmp_path, [
+        ("rm2", 100, 700, "DNA/TcMar-Tc1"), ("pantera", 100, 700, "DNA/TcMar-Tc1"),
+        ("fastan", 300, 340, "Satellite")])
+    seg_l, seg_bed, el, lane_tools = t["combined"]
+    assert list(zip(el.chromStart, el.chromEnd)) == [(100, 700)]
+    assert (el.nSupport.iloc[0], el.nEligible.iloc[0]) == (3, 3)
+    assert "detected by 3/3 eligible tools" in el.mouseOver.iloc[0]
+    assert summary.check_lane(seg_l, seg_bed, el, lane_tools) == []
+    assert any("nSupport > nEligible" in e for e in summary.check_lane(
+        seg_l, seg_bed, el.assign(nEligible=2), lane_tools))

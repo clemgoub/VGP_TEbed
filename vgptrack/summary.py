@@ -263,6 +263,15 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
         out["consensus_id"] = [registry_index_lookup(p) for p in cp_out]
     out["agree_depth"] = capped
     out["n_support"] = out.n_support_max
+    # n_support is the largest number of tools that overlap at one base of the
+    # element. n_eligible is the eligible count that covers the most bases
+    # (_weighted_mode). The two can come from different segments: a tandem
+    # finder that overlaps a short stretch of a DNA element is eligible only
+    # where it calls (see add_eligibility), and one such element read
+    # "detected by 5/4 eligible tools". A tool that called is eligible, so
+    # raise n_eligible to n_support where it is lower.
+    out["n_eligible"] = np.maximum(out.n_eligible.to_numpy(),
+                                   out.n_support.to_numpy())
     dsum = g._dw.sum().to_numpy(); dn = g._dn.sum().to_numpy()
     out["mean_div"] = np.where(dn > 0, dsum / np.maximum(dn, 1), np.nan)
     # Length-weighted support fraction: how much of the element is agreed on.
@@ -972,7 +981,8 @@ def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFram
     1. segments, elements and the lane segmentation cover the same bases
     2. no two adjacent segments share a supporting-tool set (mask mode), or
        a supporting-tool set and a colour (mask+colour mode)
-    3. 1 <= nSupport <= nEligible, and nSupport == len(supportingTools)
+    3. 1 <= nSupport <= nEligible, and nSupport == len(supportingTools), for
+       segments; nSupport <= nEligible for elements
     4. supportingTools names only the lane's tools
     """
     errs = []
@@ -982,6 +992,11 @@ def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFram
         if got != want or covered_bp(bed) != want:
             errs.append(f"{label} cover {got:,} bp (union {covered_bp(bed):,}) "
                         f"but the lane segmentation covers {want:,} bp")
+    if len(elem_bed):
+        over = (elem_bed.nSupport.to_numpy().astype(int)
+                > elem_bed.nEligible.to_numpy().astype(int))
+        if over.any():
+            errs.append(f"{int(over.sum())} element(s) have nSupport > nEligible")
     if len(seg_bed) == 0:
         return errs
     b = seg_bed.sort_values(["chrom", "chromStart"], kind="stable")
