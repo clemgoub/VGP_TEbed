@@ -36,12 +36,15 @@ Still open. Implement the **default** and make each switchable from config
 | | Question | Default | Evidence (black goby, `work/segments.parquet`) |
 |---|---|---|---|
 | D1 | Does WindowMasker count toward support in the combined lane? | **No.** WM stays as a per-tool track only. | Combined lane features: 12.27 M with WM vs 5.05 M without (x2.4). |
-| D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | not measured |
-| D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask plus class colour** (changed on 2026-11-20 from bitmask only, after the colour of segments became the class colour). Adjacent runs with the same lane mask and the same display colour are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). |
-| D4 | Slivers of 20 bp or less in the segment design? | **Kept**, which is the point of the design. `--sliver` applies to the element design only. | 41 % of combined (no WM) and TE segments are 20 bp or less. |
+| D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | As built: 66,885 TE-lane segments (4.85 Mb, 1.10 % of the lane) carry a `TE vs tandem` conflict, in 36,414 elements. See section 10.1. |
+| D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask plus class colour** (changed on 2026-11-20 from bitmask only, after the colour of segments became the class colour). Adjacent runs with the same lane mask and the same display colour are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). As built, colour cuts add +6.7 % (combined), +7.9 % (TE), 0 % (tandem). |
+| D4 | Slivers of 20 bp or less in the segment design? | **Kept**, which is the point of the design. `--sliver` applies to the element design only. | 41 % of combined (no WM) and TE segments are 20 bp or less. As built: 42.5 % (combined), 41.8 % (TE), 26.8 % (tandem). |
 
-Feature counts per lane (bitmask-only segmentation, goby, 10-tool build of
-2026-08-26). The current pooled element track has 3,478,259 features.
+Feature counts per lane, estimated before implementation (bitmask-only
+segmentation, goby, 10-tool build of 2026-08-26). The pooled element track of
+that build has 3,478,259 features. The first build of the lanes code gave
+the same counts as the "mask only" column; the counts of the current default
+(mask plus colour) are in section 10.1.
 
 | lane | tools | bp (Mb) | segments (mask only) | segments (mask + class) | median len (bp) |
 |---|---|---|---|---|---|
@@ -357,6 +360,57 @@ Rebuild with all 10 inputs, then report back to the analysis project:
 If `repeatSegCombined.bb` makes 1 Mb windows unusable, raise it. The
 candidate fix is a coarser zoom summary or a `maxWindowToDraw`, not merging:
 merging is design B's job.
+
+### 10.1 Results (builds of 2026-11-19 and 2026-11-22)
+
+All 10 inputs, default lanes, `--segment-split mask+colour`, `--sliver 20`,
+and the element conflict rules of 2026-11-20. The tracks were rebuilt on
+2026-11-22 from the lane segmentations of the full build of 2026-11-19
+(`work-lanes/segments_<lane>.parquet`). Every section 8 check passed and
+hubCheck reported no errors.
+
+| | combined | TE | tandem |
+|---|---|---|---|
+| tools | 9 | 6 | 3 |
+| covered bp | 472,607,000 | 440,041,590 | 101,233,535 |
+| segments | 5,383,362 | 4,814,187 | 461,020 |
+| segments of 20 bp or less | 2,286,715 | 2,013,386 | 123,386 |
+| segments drawn as class conflict | 911,421 (95.7 Mb) | 758,247 (93.1 Mb) | 0 |
+| `repeatSeg*.bb` size (MB) | 197 | 174 | 10 |
+| elements | 2,175,295 | 2,118,765 | 257,940 |
+| elements drawn as class conflict | 381,884 (96.7 Mb) | 378,922 (94.2 Mb) | 0 |
+| `TE vs tandem` elements | 36,106 | 36,414 | 0 |
+| `repeatElem*.bb` size (MB) | 233 | 222 | 17 |
+
+The union of the TE and tandem lanes covers 472,607,000 bp, the same count
+as the combined lane (`check_lane_nesting`).
+
+Before the changes of 2026-11-20 the same data gave 5,045,621 / 4,460,869 /
+461,020 segments (mask only), 2,110,425 / 2,053,815 / 257,940 elements, and
+49,543 / 47,996 / 0 `TE vs tandem` elements. In the combined lane, 141.3 Mb
+were then in elements drawn as class conflicts.
+
+`TE vs tandem` in the TE lane (D2). The 66,885 conflicted segments cover
+4.85 Mb. In those segments EDTA asserts a tandem class over 2.50 Mb
+(`repeat:tandem:simple`), Pantera over 1.74 Mb (`repeat:tandem:simple`) and
+RepeatModeler2 over 0.48 Mb. fastan, satellome and trf are not members of
+the TE lane, so they cast no votes there. EDTA is declared `structural_te`,
+and its note in `config/tools.tsv` says its simple-repeat calls "fall
+outside scope and are excluded from classification". The gate compares the
+tool's scope with the class of the locus, not with the class the tool
+asserts, so those calls do vote where the homology tools call a TE.
+
+Time and memory of the full build of 2026-11-19 (laptop, one process):
+2,214 s wall, 18.7 GB peak resident memory. Per lane: combined 836 s, TE
+689 s, tandem 67 s. Rebuilding the six tracks from the saved lane
+segmentations took 1,244 s.
+
+Browser smoke test. The user loaded the hub on genome.ucsc.edu from hubSpace
+and the tracks drew correctly. Two loci the user found there led to the
+changes of 2026-11-20. Cold reads of `repeatSegCombined.bb` from hubSpace
+with `bigBedToBed` took 2.6 s for a 10 kb window (24 features) and 2.6 s for
+a 1 Mb window (4,937 features), measured on the mask-only build. Nobody has
+measured the drawing time in the browser at 1 Mb or opened the IGV session.
 
 ## 11. Documentation
 
