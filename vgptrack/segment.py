@@ -48,6 +48,18 @@ def _in_scope(tool, path: str) -> bool:
 ABSTAIN = 0
 
 
+def asserts_in_scope(tool, registry) -> np.ndarray:
+    """For each class id, is that class inside `tool`'s declared scope?
+
+    `resolve_agreement` uses it to drop the class vote of a restricted tool
+    that asserts a class it is not declared to detect, such as EDTA
+    (structural_te) calling a simple repeat.
+    """
+    if tool.scope == "general_homology":
+        return np.ones(len(registry.paths), dtype=bool)
+    return np.array([_in_scope(tool, p) for p in registry.paths], dtype=bool)
+
+
 @dataclass
 class ClassRegistry:
     """Interns canonical paths to small integer ids, and their level prefixes."""
@@ -274,8 +286,21 @@ def resolve_agreement(seg: pd.DataFrame, tools, registry) -> pd.DataFrame:
     Resolution therefore runs twice: once over unrestricted tools to establish
     what kind of locus this is, then again admitting each restricted tool only
     where that provisional answer lies in its scope. Where the unrestricted
-    tools say nothing, a restricted tool is admitted unconditionally -- it is
-    then the only evidence available.
+    tools say nothing, a restricted tool is admitted without the locus test,
+    because it is then the only evidence available.
+
+    A restricted tool must also assert a class inside its own scope. The
+    locus test alone lets EDTA's `tandem:simple` vote at a locus the homology
+    tools call a TE, because a TE locus is inside EDTA's scope: in the goby TE
+    lane EDTA asserted a tandem class over 2.50 Mb of the 4.85 Mb scored as
+    TE-vs-tandem conflicts. Such a vote is dropped before either pass, so it
+    cannot anchor a locus the unrestricted tools left unclassified either.
+    The tool still counts toward support, and its class stays in the per-tool
+    labels.
+
+    The output column `class_mask` holds the tools whose class vote was
+    counted after both tests. The track builders read it instead of working
+    out again which votes counted.
     """
     n = len(seg)
     if n == 0:
@@ -285,6 +310,8 @@ def resolve_agreement(seg: pd.DataFrame, tools, registry) -> pd.DataFrame:
     cls_cols = np.stack([seg[f"cls_{t}"].to_numpy(np.int32) for t in tool_ids])  # (T, n)
     votes = np.stack([(seg.vote_mask.to_numpy() >> t.bit & 1).astype(bool) for t in tools])
     informative = votes & (cls_cols != ABSTAIN)
+    for i, t in enumerate(tools):
+        informative[i] &= asserts_in_scope(t, registry)[cls_cols[i]]
 
     prefix = registry.prefix_at   # (n_paths, maxd)
     pdepth = registry.depth       # (n_paths,)
@@ -341,6 +368,10 @@ def resolve_agreement(seg: pd.DataFrame, tools, registry) -> pd.DataFrame:
     _cascade(informative, consensus, agree_depth, conflict_depth, still)
 
     seg = seg.copy()
+    class_mask = np.zeros(n, dtype=np.uint16)
+    for i, t in enumerate(tools):
+        class_mask |= informative[i].astype(np.uint16) << np.uint16(t.bit)
+    seg["class_mask"] = class_mask
     seg["n_informative"] = n_inf.astype(np.int8)
     seg["consensus_id"] = consensus
     seg["agree_depth"] = agree_depth

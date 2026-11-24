@@ -323,3 +323,97 @@ def test_element_support_never_exceeds_eligible(tmp_path):
     assert summary.check_lane(seg_l, seg_bed, el, lane_tools) == []
     assert any("nSupport > nEligible" in e for e in summary.check_lane(
         seg_l, seg_bed, el.assign(nEligible=2), lane_tools))
+
+
+# ---- a restricted tool asserting a class outside its own scope --------------
+#
+# EDTA is declared structural_te, and its GFF3 also emits simple repeats.
+# resolve_agreement drops that class vote; EDTA still counts toward support.
+
+DNA = "DNA/TcMar-Tc1"
+
+
+def one_element(tables, lane="te"):
+    el = tables[lane][2]
+    assert len(el) == 1
+    return el.iloc[0]
+
+
+def test_out_of_scope_class_does_not_dispute_a_te(tmp_path):
+    t = build_tables(tmp_path, [("rm2", 100, 700, DNA), ("pantera", 100, 700, DNA),
+                                ("edta", 300, 400, "Simple_repeat")])
+    for lane, noun in (("te", "TE tools"), ("combined", "tools")):
+        seg = t[lane][1]
+        assert list(seg.conflict) == ["none"] * 3
+        assert hover(seg, 300, 400).startswith(
+            f"3 of 3 eligible {noun} · agree to superfamily; "
+            "not counted, outside scope: edta | ")
+        el = one_element(t, lane)
+        assert (el.conflict, el.nSupport, el.nClassify) == ("none", 3, 2)
+        assert "classified by rm2,pantera only" in el.mouseOver
+        assert "edta=repeat:tandem:simple (outside scope)" in el.perToolClass
+        assert summary.check_lane(*t[lane]) == []
+
+
+def test_out_of_scope_class_alone_leaves_the_locus_unclassified(tmp_path):
+    t = build_tables(tmp_path, [("edta", 300, 400, "Simple_repeat")])
+    assert hover(t["te"][1], 300, 400) == (
+        "1 of 1 eligible TE tools · unclassified; "
+        "not counted, outside scope: edta | edta:tandem/simple")
+    el = one_element(t)
+    assert (el.consensusClass, el.nSupport, el.nClassify) == ("repeat", 1, 0)
+    assert "unclassified by the detecting tool" in el.mouseOver
+
+
+def test_out_of_scope_class_does_not_corroborate_a_tandem_finder(tmp_path):
+    t = build_tables(tmp_path, [("edta", 300, 400, "Simple_repeat"),
+                                ("trf", 300, 400, "Simple_repeat")])
+    assert hover(t["combined"][1], 300, 400).startswith(
+        "2 of 2 eligible tools · single classification (trf: tandem/simple); "
+        "not counted, outside scope: edta | ")
+    el = one_element(t, "combined")
+    assert (el.consensusClass, el.nClassify) == ("repeat:tandem:simple", 1)
+    assert "sole assertion at class" in el.mouseOver
+
+
+def test_out_of_scope_class_does_not_anchor_over_an_in_scope_tool(tmp_path):
+    # No homology tool calls here. Before the own-scope test, the two
+    # restricted tools disputed TE against tandem.
+    t = build_tables(tmp_path, [("edta", 300, 400, "Simple_repeat"),
+                                ("fastltr", 300, 400, "LTR")])
+    assert hover(t["te"][1], 300, 400).startswith(
+        "2 of 2 eligible TE tools · single classification (fastltr: LTR); "
+        "not counted, outside scope: edta | ")
+    el = one_element(t)
+    assert (el.consensusClass, el.conflict, el.nClassify) == (
+        "repeat:TE:ClassI:LTR", "none", 1)
+
+
+def test_homology_tool_tandem_call_still_disputes_a_te(tmp_path):
+    # D2 is unchanged for unrestricted tools: Pantera may call any class.
+    t = build_tables(tmp_path, [("rm2", 100, 700, DNA),
+                                ("pantera", 300, 400, "Simple_repeat")])
+    assert hover(t["te"][1], 300, 400).startswith(
+        "2 of 2 eligible TE tools · disagree at TE vs tandem | ")
+    assert list(t["te"][2].conflict) == ["none", "TE vs tandem", "none"]
+
+
+def test_element_keeps_its_class_under_a_gated_tandem_finder(tmp_path):
+    # fastan covers 100 bp of an LTR element that one TE tool calls. Its vote
+    # is left out at a TE locus, and the element must not count it as a second
+    # voter: it read "Repeat (unclassified) 2/2 ... agree to repeat".
+    t = build_tables(tmp_path, [("rm2", 100, 700, "LTR/Gypsy"),
+                                ("fastan", 300, 400, "Satellite")])
+    el = one_element(t, "combined")
+    assert (el.chromStart, el.chromEnd) == (100, 700)
+    assert el.consensusClass == "repeat:TE:ClassI:LTR:Gypsy"
+    assert (el.nSupport, el.nClassify) == (2, 1)
+    assert "sole assertion at superfamily" in el.mouseOver
+    assert "fastan=repeat:tandem (outside scope)" in el.perToolClass
+
+
+def test_tracks_refuse_segments_without_class_mask(tmp_path):
+    t = build_tables(tmp_path, [("rm2", 100, 700, DNA)])
+    old = t["te"][0].drop(columns=["class_mask"])
+    with pytest.raises(ValueError, match="class_mask"):
+        summary.merge_for_display(old)

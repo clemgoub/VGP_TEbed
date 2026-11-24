@@ -150,6 +150,14 @@ def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
     return np.cumsum(~(adj & compat & same_conflict)) - 1
 
 
+def _need_class_mask(seg: pd.DataFrame) -> None:
+    """Fail on a segment table written before resolve_agreement recorded
+    which class votes it counted."""
+    if len(seg) and "class_mask" not in seg:
+        raise ValueError("segments have no class_mask column; they were "
+                         "written by an older build and must be re-segmented")
+
+
 def conflict_state(conflict_depth) -> np.ndarray:
     """0 = no conflict, 1 = conflict below class level, 2 = conflict at class
     level or above. State 2 is what the tracks draw in the conflict colour."""
@@ -195,6 +203,7 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
     Full resolution is retained in work/segments.parquet and in the per-base
     bigWigs; nothing here is lost, only displayed differently.
     """
+    _need_class_mask(seg)
     seg = seg.sort_values(["chrom", "chromStart"], kind="stable").reset_index(drop=True)
     gid = _element_groups(seg, sliver_bp)
 
@@ -240,6 +249,9 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
         "core_bp": g._peak.sum().to_numpy(),
         "_wsum": g._w.sum().to_numpy(),
     })
+    # Tools whose class vote was counted in at least one run of the element.
+    el_starts = np.flatnonzero(np.r_[True, gid[1:] != gid[:-1]])
+    out["class_mask"] = np.bitwise_or.reduceat(seg.class_mask.to_numpy(), el_starts)
     idx_deep = g.agree_depth.idxmax().to_numpy()
     out["consensus_id"] = seg.consensus_id.to_numpy()[idx_deep]
     out["consensus_path"] = seg.consensus_path.to_numpy()[idx_deep]
@@ -280,10 +292,16 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
     # Per-tool class for the mouseover: take each tool's DEEPEST classification
     # anywhere in the element, not its class at the single deepest-consensus
     # segment. A tool that classifies most of an element but abstains on a few
-    # bases should be reported by what it actually said.
+    # bases should be reported by what it actually said. A class whose vote
+    # was counted ranks above one that was not (see class_mask), so a tool
+    # with a counted class in the element is reported by that class.
+    seg_cm = seg.class_mask.to_numpy()
     for t in [c[4:] for c in seg.columns if c.startswith("cls_")]:
         col = seg[f"cls_{t}"].to_numpy()
         dep = np.where(col > 0, registry_depth_lookup(col), -1)
+        if t in _TOOL_BITS:
+            was_counted = (seg_cm >> _TOOL_BITS[t] & 1).astype(bool) & (col > 0)
+            dep = dep + np.where(was_counted, 64, 0)
         tmp = pd.DataFrame({"g": gid, "cls": col, "dep": dep})
         pick = tmp.groupby("g", sort=False).dep.idxmax().to_numpy()
         out[f"cls_{t}"] = col[pick]
@@ -298,13 +316,16 @@ def merge_for_display(seg: pd.DataFrame, sliver_bp: int = 20) -> pd.DataFrame:
     # element's consensus at the deepest level its own per-tool classes
     # corroborate: the depth to which >=2 voting tools' element-level classes
     # follow the consensus path (a lone informative tool keeps full depth --
-    # sole assertion is labelled as such downstream).
+    # sole assertion is labelled as such downstream). A voting tool here is
+    # one in class_mask. With vote_mask, a tandem finder that resolve_agreement
+    # had left out as out of scope still counted as a second voter, and an
+    # LTR element called by one TE tool was cut back to bare `repeat`.
     reg = _REGISTRY
     if reg is not None:
         cons_ids = out.consensus_id.to_numpy()
         cons_depth = reg.depth[cons_ids]
         maxd = reg.prefix_at.shape[1]
-        vm_out = out.vote_mask.to_numpy()
+        vm_out = out.class_mask.to_numpy()
         cls_mat, vote_rows = [], []
         for t, b in _TOOL_BITS.items():
             if f"cls_{t}" in out:
@@ -485,6 +506,7 @@ def build_summary_bed(seg: pd.DataFrame, tools, registry, palette,
     cls_arrays = {t: seg[f"cls_{t}"].to_numpy() for t in tool_ids if f"cls_{t}" in seg}
     m_arr = seg["mask"].to_numpy()
     v_arr = seg.vote_mask.to_numpy()
+    c_arr = seg.class_mask.to_numpy()
     for i in range(len(seg)):
         parts = []
         cls_tools = []
@@ -495,6 +517,8 @@ def build_summary_bed(seg: pd.DataFrame, tools, registry, palette,
             lab = paths[cid] if cid else "no class"
             if not (v_arr[i] >> bits[t] & 1):
                 lab += " (advisory)"
+            elif cid and not (c_arr[i] >> bits[t] & 1):
+                lab += " (outside scope)"
             elif cid and _backs(paths[cid], cons[i]):
                 cls_tools.append(t)
             parts.append(f"{t}={lab}")
@@ -727,13 +751,14 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
 
     Two more bitmasks record which tools the agreement statement counts.
     ``counted_mask`` holds the tools whose class vote entered the consensus.
-    ``gated_mask`` holds tools that asserted a class incompatible with the
-    consensus where no conflict was recorded: ``resolve_agreement`` excluded
-    them because the locus lies outside their declared scope.
+    ``gated_mask`` holds the tools ``resolve_agreement`` left out: the locus
+    lies outside the tool's declared scope, or the class it asserts does.
+    Both come from the ``class_mask`` column of *seg*.
     """
     if mode not in SEGMENT_SPLITS:
         raise ValueError(f"segment split must be one of {SEGMENT_SPLITS}, got {mode!r}")
     tools = list(tools)
+    _need_class_mask(seg)
     seg = seg.sort_values(["chrom", "chromStart"], kind="stable").reset_index(drop=True)
     n = len(seg)
     cols = (["chrom", "chromStart", "chromEnd", "mask", "n_support", "n_eligible",
@@ -813,8 +838,7 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
                        _base_rgb(out.consensus_path.to_numpy(), conflict, palette))
 
     vote = seg.vote_mask.to_numpy()
-    no_conflict = cd < 0
-    cons_depth = depth[cons]
+    class_mask = seg.class_mask.to_numpy()
     labels = np.array([short_class(p) or "no class" for p in registry.paths],
                       dtype=object)
     counted = np.zeros(len(starts), dtype=np.uint16)
@@ -826,15 +850,12 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
                else np.zeros(n, dtype=np.int32))
         present = (mask >> t.bit & 1).astype(bool)
         voting = (vote >> t.bit & 1).astype(bool)
-        informative = present & voting & (cls > 0)
-        # A class backs the consensus when one path is a prefix of the other.
-        m = np.minimum(depth[cls], cons_depth)
-        backs = (registry.prefix_at[cls, np.maximum(m, 1) - 1] ==
-                 registry.prefix_at[cons, np.maximum(m, 1) - 1])
+        asserted = present & voting & (cls > 0)
+        in_vote = (class_mask >> t.bit & 1).astype(bool)
         is_counted = np.maximum.reduceat(
-            (informative & (backs | ~no_conflict)).astype(np.uint8), starts) > 0
-        is_gated = (np.maximum.reduceat(
-            (informative & ~backs & no_conflict).astype(np.uint8), starts) > 0)
+            (asserted & in_vote).astype(np.uint8), starts) > 0
+        is_gated = np.maximum.reduceat(
+            (asserted & ~in_vote).astype(np.uint8), starts) > 0
         is_gated &= ~is_counted
         counted |= (is_counted.astype(np.uint16) << t.bit)
         gated |= (is_gated.astype(np.uint16) << t.bit)

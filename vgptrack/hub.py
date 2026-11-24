@@ -399,9 +399,10 @@ to superfamily</code>, followed by each tool's class. The second number is how
 many of the lane's tools are able to call the class found there. When tools
 disagree the hover says at which level; the disagreement is shown, not
 resolved. A tool listed after <code>not counted, outside scope</code> asserted
-a class that its declared scope does not cover at this locus (a tandem finder
-at a locus the homology tools call a TE), so its class did not enter the
-agreement.</p>
+a class that did not enter the agreement. Either its declared scope does not
+cover this locus (a tandem finder at a locus the homology tools call a TE), or
+it does not cover the class the tool asserted (a TE finder calling a simple
+repeat).</p>
 
 <h3>Repeat elements (merged)</h3>
 <p>A compact view of the same lanes. Adjacent segments whose consensus
@@ -416,7 +417,9 @@ call this class did call it. An element drawn entirely thin has no such core.</l
 Black marks a class conflict.</li>
 </ul>
 <p>Hovering shows class, support out of the eligible denominator, agreement
-depth, any conflict, core size and mean divergence.</p>
+depth, any conflict, core size and mean divergence. In the per-tool classes
+of the details page, <code>(outside scope)</code> marks a class that did not
+enter the agreement for the reasons given above.</p>
 
 <h3>Lanes</h3>
 <table class="stdTbl"><tr><th>Tracks</th><th>Tools counted in this build</th>

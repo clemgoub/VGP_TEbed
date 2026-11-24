@@ -350,11 +350,15 @@ The hover reads `{k} of {N} eligible {TE|tandem} tools · {agreement} |
 | one tool classifies | `single classification ({tool}: {class})` |
 | no tool classifies | `unclassified` |
 
-A tool can assert a class that does not enter the agreement, because the
-locus lies outside its declared scope (section 5): FasTAN calling `tandem`
-where the homology tools agree on an LTR element. The hover then names it
-after `not counted, outside scope:`, and its class still appears in
-`perToolClass`.
+A tool can assert a class that does not enter the agreement, for one of two
+reasons. The locus lies outside its declared scope: FasTAN calling `tandem`
+where the homology tools agree on an LTR element. Or the class it asserts
+lies outside its declared scope: EDTA, declared `structural_te`, calling a
+simple repeat. The hover names such a tool after
+`not counted, outside scope:`, and its class still appears in
+`perToolClass`. The segmentation records the counted votes in the
+`class_mask` column of `work/segments_<lane>.parquet`, and both track
+designs read them from there.
 
 ### repeatElem\<Lane\>.bb — `bigBed 12+12`
 
@@ -372,7 +376,7 @@ Standard BED12 plus:
 | `supportingTools` | string | which ones |
 | `agreement` | string | depth name (`superfamily`, `class`, …) |
 | `conflict` | string | depth name or `none` |
-| `perToolClass` | string | each tool's deepest statement in this element |
+| `perToolClass` | string | each tool's deepest statement in this element; `(outside scope)` marks a class vote that was left out, `(advisory)` one the tool itself contradicts or flags |
 | `meanDivergence` | string | length-weighted, over tools reporting one |
 | `evidence` | string | `homology`, or `structural + homology` |
 | `flags` | string | plain-language caveats |

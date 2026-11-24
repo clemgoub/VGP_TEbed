@@ -282,6 +282,25 @@ A related consequence of assigning tools to lanes whole: `TE vs tandem`
 conflicts between two homology tools (rm2 calling a simple repeat where
 pantera calls a TE) stay in the TE lane.
 
+**Scope gate on the asserted class.** The gate compared a restricted tool's
+scope with the class of the locus only. EDTA is declared `structural_te`
+and also emits simple repeats, and a TE locus is inside its scope, so its
+`tandem:simple` vote counted against the homology tools' TE call: 2.50 Mb
+of the 4.85 Mb of `TE vs tandem` conflict in the goby TE lane. Since
+2026-11-22 a restricted tool's class vote is also dropped when the class it
+asserts is outside its own scope. Homology tools are unrestricted and keep
+voting for any class.
+
+**One record of counted votes.** `resolve_agreement` writes the tools whose
+class vote it counted to `class_mask`. Before, `coalesce_by_mask`,
+`merge_for_display` and `build_summary_bed` each worked that out again from
+the per-tool classes, and the element code did so without the scope gate.
+A tandem finder over a few bases of an LTR element called by one TE tool
+counted as a second voter and cut the element back to bare `repeat`, while
+the segments under it read as a single LTR classification. Both designs
+now read the same column. Numbers for both changes are in
+`docs/PLAN_summary_lanes.md` section 10.2.
+
 ---
 
 ## Open questions

@@ -36,7 +36,7 @@ Still open. Implement the **default** and make each switchable from config
 | | Question | Default | Evidence (black goby, `work/segments.parquet`) |
 |---|---|---|---|
 | D1 | Does WindowMasker count toward support in the combined lane? | **No.** WM stays as a per-tool track only. | Combined lane features: 12.27 M with WM vs 5.05 M without (x2.4). |
-| D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | As built: 66,885 TE-lane segments (4.85 Mb, 1.10 % of the lane) carry a `TE vs tandem` conflict, in 36,414 elements. See section 10.1. |
+| D2 | RM2 / Pantera calls of Simple_repeat / Satellite: TE lane or tandem lane? | **Lane membership is by tool** (manifest scope). A general_homology tool's tandem-class call appears in the TE lane, with its class visible in `perToolClass`. | As built: 66,885 TE-lane segments (4.85 Mb, 1.10 % of the lane) carry a `TE vs tandem` conflict, in 36,414 elements. See section 10.1. Since 2026-11-22 a restricted tool's class outside its own scope no longer votes, which leaves 32,684 elements (section 10.2). |
 | D3 | Segment boundaries: lane bitmask only, or also per-tool class changes? | **Bitmask plus class colour** (changed on 2026-11-20 from bitmask only, after the colour of segments became the class colour). Adjacent runs with the same lane mask and the same display colour are coalesced, and class variation inside is folded into attributes (rules in section 5.3). | Class splits add +15.3 % (combined, no WM), +17.7 % (TE), 0 % (tandem). As built, colour cuts add +6.7 % (combined), +7.9 % (TE), 0 % (tandem). |
 | D4 | Slivers of 20 bp or less in the segment design? | **Kept**, which is the point of the design. `--sliver` applies to the element design only. | 41 % of combined (no WM) and TE segments are 20 bp or less. As built: 42.5 % (combined), 41.8 % (TE), 26.8 % (tandem). |
 
@@ -201,10 +201,11 @@ One line, fields in this order:
   * conflict -> `disagree at {level}` (for example `disagree at TE vs tandem`)
   * exactly 1 classifier -> `single classification ({tool}: {class})`
   * 0 classifiers -> `unclassified`
-  * a tool whose class vote `resolve_agreement` leaves out because the locus
-    is outside its scope is not a classifier here. The clause names it at the
-    end: `; not counted, outside scope: {tools}`. Its class stays in
-    `perToolClass`.
+  * a tool whose class vote `resolve_agreement` leaves out is not a
+    classifier here. A vote is left out when the locus is outside the tool's
+    scope, or when the class the tool asserts is (section 10.2). The clause
+    names the tool at the end: `; not counted, outside scope: {tools}`. Its
+    class stays in `perToolClass`.
 * Examples from the cartoon:
   * `3 of 4 eligible TE tools · agree to superfamily | rm2:LTR/Gypsy, pantera:LTR/Gypsy, edta:LTR/Gypsy`
   * `3 of 5 eligible tools · agree to superfamily; not counted, outside scope: fastan | rm2:LTR/Gypsy, pantera:LTR/Gypsy, fastan:tandem`
@@ -411,6 +412,61 @@ changes of 2026-11-20. Cold reads of `repeatSegCombined.bb` from hubSpace
 with `bigBedToBed` took 2.6 s for a 10 kb window (24 features) and 2.6 s for
 a 1 Mb window (4,937 features), measured on the mask-only build. Nobody has
 measured the drawing time in the browser at 1 Mb or opened the IGV session.
+
+### 10.2 Scope gate on the asserted class (build of 2026-11-22)
+
+Section 10.1 records that EDTA's simple-repeat calls voted where the
+homology tools call a TE. Two changes followed.
+
+1. `resolve_agreement` drops the class vote of a restricted tool
+   (`structural_te`, `ltr_only`, `tandem`) when the class it asserts is
+   outside its own scope. The tool still counts toward support, and its
+   class stays in `perToolClass`. Homology tools are unrestricted, so D2 is
+   unchanged for them: a Pantera simple-repeat call against a RepeatModeler2
+   TE call is still a `TE vs tandem` conflict.
+2. `resolve_agreement` writes the tools whose vote it counted to a
+   `class_mask` column, and both track designs read it. Before, each design
+   worked the counted votes out again. The element design did so without
+   the scope gate: fastan over 100 bp of an LTR element that one TE tool
+   calls made the element read `Repeat (unclassified) 2/2 ... agree to
+   repeat` while its segments read `single classification (rm2: LTR/Gypsy)`.
+   In the element tracks a vote that was left out is marked
+   `(outside scope)` in `perToolClass`.
+
+Full build of 2026-11-22 against the tracks of section 10.1
+(`work-lanes/staging/compare_scope_gate.tsv`). Every section 8 check passed
+and hubCheck reported no errors. Counts are track features. The counts of
+the tandem lane did not change.
+
+| | combined before | combined after | TE before | TE after |
+|---|---|---|---|---|
+| segments | 5,383,362 | 5,383,090 | 4,814,187 | 4,813,947 |
+| `TE vs tandem` segments | 78,199 (5.26 Mb) | 66,793 (2.69 Mb) | 63,690 (5.54 Mb) | 54,719 (2.85 Mb) |
+| segments drawn as class conflict | 911,421 (95.7 Mb) | 902,434 (94.3 Mb) | 758,247 (93.1 Mb) | 751,522 (91.7 Mb) |
+| unclassified segments, no conflict | 793,919 (40.93 Mb) | 793,878 (40.93 Mb) | 827,985 (49.64 Mb) | 827,938 (49.63 Mb) |
+| segments naming a tool as not counted | 370,236 (32.0 Mb) | 586,903 (56.5 Mb) | 86,487 (7.5 Mb) | 104,754 (14.4 Mb) |
+| elements | 2,175,295 | 2,173,679 | 2,118,765 | 2,115,452 |
+| `TE vs tandem` elements | 36,106 (8.24 Mb) | 32,562 (5.98 Mb) | 36,414 (8.21 Mb) | 32,684 (5.98 Mb) |
+| elements drawn as class conflict | 381,884 (96.7 Mb) | 379,780 (95.4 Mb) | 378,922 (94.2 Mb) | 376,301 (92.8 Mb) |
+| unclassified elements, no conflict | 273,076 (45.3 Mb) | 225,653 (32.9 Mb) | 230,928 (31.9 Mb) | 219,306 (28.9 Mb) |
+| elements with an `(outside scope)` vote | not marked | 208,992 | not marked | 41,941 |
+
+The `TE vs tandem` segment figures of section 10.1 (66,885 segments,
+4.85 Mb in the TE lane) were counted on the rows of the lane segmentation.
+The figures here are counted on track features, where a merged run takes
+the shallowest conflict of its rows, so the two sets do not match.
+
+Outside the lanes: `toolUnique` kept its 3,531,245 features, and the mean of
+`repeatSupportFrac.bw` moved from 0.572753 to 0.573386. The build took
+1,763 s and 18.6 GB peak resident memory.
+
+Not measured: how much of each difference comes from change 1 and how much
+from change 2. The rise in segments naming a tool as not counted includes
+both. Before, a tool left out by the gate was still listed as counted when
+its class matched the consensus or when the segment held a conflict.
+
+The saved lane segmentations of earlier builds have no `class_mask` column,
+and the track builders refuse them.
 
 ## 11. Documentation
 
