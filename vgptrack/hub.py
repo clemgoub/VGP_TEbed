@@ -97,7 +97,8 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("html documentation")
     A("")
     # ---- summary lanes: two composites, one subtrack per lane in each.
-    # The first lane of the table is shown by default; the others start hidden.
+    # Every lane is shown by default, so that the TE and tandem lanes are seen
+    # next to the combined one without opening the composite's settings.
     if lanes is None:
         from .vocab import load_lanes
         lanes = load_lanes()
@@ -115,7 +116,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("")
     for i, lane in enumerate(lanes):
         A(f"        track {lane.seg_track}")
-        A(f"        parent repeatSegments {'on' if i == 0 else 'off'}")
+        A("        parent repeatSegments on")
         A(f"        bigDataUrl {lane.seg_track}.bb")
         A(f"        shortLabel {lane.short_label}")
         A(f"        longLabel {lane.long_label}")
@@ -143,7 +144,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("")
     for i, lane in enumerate(lanes):
         A(f"        track {lane.elem_track}")
-        A(f"        parent repeatElements {'on' if i == 0 else 'off'}")
+        A("        parent repeatElements on")
         A(f"        bigDataUrl {lane.elem_track}.bb")
         A(f"        shortLabel Elements: {lane.noun or 'all'}")
         A(f"        longLabel {lane.long_label.split(':')[0]}: adjacent compatible "

@@ -22,15 +22,14 @@ import xml.etree.ElementTree as ET
 # renderer. Renderer is None for feature tracks (IGV picks its own).
 # The summary-lane tracks follow config/lanes.tsv: SUMMARY_TRACKS lists the
 # default lanes, and write_session picks up any other repeatSeg*/repeatElem*
-# file it finds. Only the first lane is visible when the session opens, as in
-# the hub.
+# file it finds. Every lane is visible when the session opens, as in the hub.
 SUMMARY_TRACKS = [
-    ("repeatSegCombined.bb",  "Repeat support segments (all tools)", "EXPANDED", True),
-    ("repeatSegTE.bb",        "Repeat support segments (TE tools)",  "EXPANDED", False),
-    ("repeatSegTandem.bb",    "Repeat support segments (tandem tools)", "EXPANDED", False),
-    ("repeatElemCombined.bb", "Repeat elements (all tools)",         "SQUISHED", True),
-    ("repeatElemTE.bb",       "Repeat elements (TE tools)",          "SQUISHED", False),
-    ("repeatElemTandem.bb",   "Repeat elements (tandem tools)",      "SQUISHED", False),
+    ("repeatSegCombined.bb",  "Repeat support segments (all tools)", "EXPANDED"),
+    ("repeatSegTE.bb",        "Repeat support segments (TE tools)",  "EXPANDED"),
+    ("repeatSegTandem.bb",    "Repeat support segments (tandem tools)", "EXPANDED"),
+    ("repeatElemCombined.bb", "Repeat elements (all tools)",         "SQUISHED"),
+    ("repeatElemTE.bb",       "Repeat elements (TE tools)",          "SQUISHED"),
+    ("repeatElemTandem.bb",   "Repeat elements (tandem tools)",      "SQUISHED"),
 ]
 TRACKS = [
     ("repeatSupport.bw",     "Tool Support (n tools)",     "FULL",     (0, 3),  "60,60,160", "BAR_CHART"),
@@ -154,18 +153,15 @@ def write_session(hubdir: str, path: str, accession: str, locus: str = "",
     """
     hubdir = os.path.abspath(hubdir)
     colours, labels = _tool_style(tools_tsv)
-    hidden = set()
     present = []
     known = {t[0] for t in SUMMARY_TRACKS}
-    extra = [(fn, fn[:-3], "EXPANDED" if fn.startswith("repeatSeg") else "SQUISHED", False)
+    extra = [(fn, fn[:-3], "EXPANDED" if fn.startswith("repeatSeg") else "SQUISHED")
              for fn in sorted(os.listdir(hubdir))
              if fn.startswith(("repeatSeg", "repeatElem")) and fn.endswith(".bb")
              and fn not in known]
-    for fn, name, disp, shown in SUMMARY_TRACKS + extra:
+    for fn, name, disp in SUMMARY_TRACKS + extra:
         if os.path.exists(os.path.join(hubdir, fn)):
             present.append((fn, name, disp, None, None, None))
-            if not shown:
-                hidden.add(fn)
     present += [t for t in TRACKS if os.path.exists(os.path.join(hubdir, t[0]))]
     for fn in sorted(os.listdir(hubdir)):
         if fn.startswith("repeat_") and fn.endswith(".bb"):
@@ -187,8 +183,7 @@ def write_session(hubdir: str, path: str, accession: str, locus: str = "",
     panel = ET.SubElement(root, "Panel", name="DataPanel")
     for fn, name, disp, lim, col, rend in present:
         attrs = {"id": os.path.join(hubdir, fn), "name": name,
-                 "displayMode": disp,
-                 "visible": "false" if fn in hidden else "true"}
+                 "displayMode": disp, "visible": "true"}
         if col:
             attrs["color"] = col
         if lim:

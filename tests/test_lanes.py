@@ -262,10 +262,13 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
     trackdb = (asm / "trackDb.txt").read_text()
     assert "track repeatSegments" in trackdb and "track repeatElements" in trackdb
     assert "repeatSummary" not in trackdb
+    # all six lane tracks are switched on in the hub and in the IGV session
+    assert trackdb.count("parent repeatSegments on") == 3
+    assert trackdb.count("parent repeatElements on") == 3
     assert cli.main(["session", "--hub", str(asm),
                      "--out", str(tmp_path / "igv.xml")]) == 0
     xml = (tmp_path / "igv.xml").read_text()
-    assert xml.count("repeatSeg") == 6 and xml.count('visible="false"') == 4
+    assert xml.count("repeatSeg") == 6 and xml.count('visible="false"') == 0
 
 
 # ---- element conflict rules -------------------------------------------------

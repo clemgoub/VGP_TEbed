@@ -277,7 +277,9 @@ track repeatElements          compositeTrack on, type bigBed 12 +
 ```
 
 Default visibility: segments combined `pack`, element combined `dense`, the
-four scope lanes `hide`. Keep the `bed_to_bigbed(..., extra_index=["name"])`
+four scope lanes `hide`. As built since 2026-11-24, all six lane tracks are
+switched on: the segment lanes in `pack`, the element lanes in `dense`. The
+IGV session shows all six as well. Keep the `bed_to_bigbed(..., extra_index=["name"])`
 call for the element tracks only. Update the IGV session to the same six
 tracks with the same default visibility. Update the generated
 `documentation.html` (via `write_docs`): one section per design, the colour
