@@ -196,6 +196,28 @@ setting `ran=no` in the manifest if the tool genuinely has no coordinates for
 this assembly, or passing `--allow-missing` to build anyway (which downgrades
 the error to a warning).
 
+## Deposition tracker
+
+The tracker page shows, for each assembly of the VGP freeze, which repeat
+annotation products are on GenomeArk and which assembly accession each one was
+run on. A GitHub Actions workflow (`.github/workflows/tracker.yml`) rebuilds the
+page every Monday and publishes it at <https://clemgoub.github.io/VGP_TEbed/>.
+
+To build and check the page locally:
+
+```bash
+python tracker/build_tracker.py --out site --cache .tracker-cache
+npm install --no-save jsdom && node tracker/test_tracker_page.js site
+```
+
+The first command writes `site/index.html` and the TSV tables it links to. The
+second loads the page in jsdom and compares its counts with those tables. A
+first build takes about 20 minutes: the builder requests the sequence records of
+each assembly from NCBI and reads the NGSEP files in full. Later builds reuse
+`.tracker-cache`. The builder needs only the Python standard library and does
+not import `vgptrack`. The status rules and the definition of a usable
+annotation are in [docs/TRACKER.md](docs/TRACKER.md).
+
 ## How it works
 
 1. **Ingest** — each tool provides a standardized BED16
@@ -228,6 +250,7 @@ config/            tool manifest, class vocabulary, colour palette  (data, not c
 docs/              input format (normative), specification, testing guide, design notes
 tests/data/        1.4 Mb slice for a runnable end-to-end example
 scripts/           tool-output → BED16 converters
+tracker/           GenomeArk deposition tracker: builder, product table, page template, page checks
 report/, qc/       concordance figures and ingest QC from the goby run
 ```
 

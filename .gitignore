@@ -43,3 +43,9 @@ venv/
 
 # OS
 .DS_Store
+
+# Deposition tracker: build output, caches and test dependencies
+site/
+.tracker-cache/
+previous/
+node_modules/

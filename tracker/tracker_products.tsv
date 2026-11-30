@@ -1,0 +1,15 @@
+product_id	short	tool	tool_label	version	kind	tier	id_type	content	regex
+rm2_out	RM2 .out	rm2	RepeatModeler2 + RepeatMasker	2.0.8	annotation	track	acc	sample	^systematic_annotations/RepeatModeler-v2\.0\.8/RepeatMasker/(?P<acc>GC[AF]_\d{9}\.\d+)\.fa\.out$
+rm2_lib	RM2 library	rm2	RepeatModeler2 + RepeatMasker	2.0.8	library	library	acc	none	^systematic_annotations/RepeatModeler-v2\.0\.8/fasta/(?P<acc>GC[AF]_\d{9}\.\d+)-families\.fa$
+edta_gff	EDTA gff3	edta	EDTA	2.3.2	annotation	track	acc	sample	^systematic_annotations/EDTA-v2\.3\.2/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.fa\.mod\.EDTA\.TEanno\.gff3$
+edta_lib	EDTA library	edta	EDTA	2.3.2	library	library	acc	none	^systematic_annotations/EDTA-v2\.3\.2/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.fa\.mod\.EDTA\.TElib\.fa$
+pantera_out	Pantera .out	pantera	PanteraGA + RepeatMasker		annotation	track	acc	sample	^panteraGA/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.[^/]+?\.panteraGA\.fa\.out\.gz$
+pantera_lib	Pantera library	pantera	PanteraGA + RepeatMasker		library	library	acc	none	^panteraGA/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.[^/]+?-pantera-pass\.fa(\.gz)?$
+fastan_bed	FasTAN bed	fastan	FasTAN		annotation	track	acc	sample	^FasTAN/(?P<acc>GC[AF]_\d{9}\.\d+)\.fa\.tan\.1aln\.bed$
+ngsep_gff	NGSEP gff	ngsep	NGSEP LTR detector	5.1.1	annotation	track	tolid	full	^systematic_annotations/NGSEPLTRSv511/(?P<tolid>[^/]+?)_NGSEPLTRS\.gff$
+ngsep_lib	NGSEP library	ngsep	NGSEP LTR detector	5.1.1	library	library	tolid	none	^systematic_annotations/NGSEPLTRSv511/(?P<tolid>[^/]+?)_NGSEPLTRS_conservedTEs\.fa$
+fastltr_out	FastLTR .out	fastltr	FastLTR + RepeatMasker		annotation	track	acc	sample	^systematic_annotations/FastLTR-RepeatMasker/(?P<acc>GC[AF]_\d{9}\.\d+)\.fa\.mod\.out$
+fastltr_lib	FastLTR library	fastltr	FastLTR + RepeatMasker		library	library	acc	none	^systematic_annotations/FastLTR/[^/]+/(?P<acc>GC[AF]_\d{9}\.\d+)/[^/]+\.fasta$
+ltrret_lib	LTR_retriever library	ltrret	LTR_retriever		library	library	acc	none	^systematic_annotations/LTR_retriever/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.fa\.mod\.LTRlib\.fa$
+rm2legacy_out	RM2 2.0.4 .out	rm2legacy	RepeatModeler2 2.0.4 (UCSC GenArk, legacy)	2.0.4	annotation	legacy	acc	none	^RepeatModeler/(?:over10Gb/)?(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.repeatModeler\.out\.gz$
+edtalegacy_gff	EDTA earlier gff3	edtalegacy	EDTA (earlier runs, legacy)		annotation	legacy	acc	none	^EDTA/(?P<acc>GC[AF]_\d{9}\.\d+)/(?P=acc)\.fa\.mod\.EDTA\.TEanno\.gff3\.gz$
