@@ -103,7 +103,7 @@ editing code:
 | Does WindowMasker count in the combined lane? | No. It keeps its per-tool track and still counts in the `repeatSupport` signals and in `toolUnique`. | Add `windowmasker` to the combined row of `lanes.tsv`. |
 | Where do RepeatModeler2 and Pantera calls of simple repeats and satellites go? | A tool belongs to a lane as a whole, so these calls stay in the TE lane. Where one overlaps a TE call from another TE-lane tool, the TE lane reports a `TE vs tandem` disagreement. | Move tool ids between rows of `lanes.tsv`. |
 | Where do segment tracks cut? | Where the set of supporting tools changes, and where the class colour changes. | `--segment-split mask` cuts on the tool set alone; `--segment-split mask+class` also cuts wherever one tool's class changes. |
-| Are segments of 20 bp or less kept? | Kept in the segment tracks. Absorbed in the element tracks. | `--sliver` sets the element threshold. |
+| Are segments of 20 bp or less kept? | Kept in the segment tracks. Absorbed in the element tracks. A class conflict that short, absorbed by the element track, is drawn in its neighbour's colour in the segment track. | `--sliver` sets the threshold for both. |
 
 ### The segment: the evidence view
 
@@ -121,6 +121,17 @@ above is black at every count, as in the element tracks. The same count has the
 same shade in every lane. Nothing is filtered: a one-tool segment is drawn at
 the same height as a four-tool one, and segments of a few bases are kept,
 because they are where two tools place a boundary differently.
+
+A class conflict of 20 bp or less that touches the segment before it is not
+black. It is drawn in that segment's colour, shaded by its own tool count. The element track absorbs such a conflict into the
+neighbouring element (section "The element" below), so before this rule the
+segment track showed black where the element track showed a class colour. At
+`OX637609.1:15,074,656-15,074,658` RepeatModeler2's Tc1/Mariner call starts
+2 bp before EDTA's SINE call ends. The segment stays a feature
+of its own. Its `conflict` field and its hover still state the disagreement,
+and the hover adds `over 2 bp (coloured as the adjoining segment)`. A short
+conflict with no segment before it stays black in both designs. With the
+default cut, a black segment always lies inside a black element.
 
 `segment_all` also cuts where a tool's class, vote or evidence changes. In the
 default `mask+colour` mode most of those cuts are removed: adjacent runs with
@@ -317,6 +328,10 @@ downweights that tool's **classification vote**. It never affects that tool's
 
 ## 6. Track reference
 
+**Default display.** The six lane tracks, the two support signals, the
+divergence heat and the single-tool calls open in `dense`. The per-tool
+tracks open in `squish`. All six lane tracks are switched on.
+
 ### repeatSeg\<Lane\>.bb — `bigBed 9+9`
 
 One file per lane: `repeatSegCombined.bb`, `repeatSegTE.bb`,
@@ -447,6 +462,13 @@ Full unmodified per-tool output. **`rawClass` preserves the tool's own label
 verbatim**, beside the harmonized `canonicalClass`. Also carries `hitId`,
 `divergence`, `consensusRange`, `evidence` (homology vs structural), and
 `overlapStatus` in plain language.
+
+The browser draws every feature of a per-tool track in the tool's colour
+from `config/tools.tsv`. The track label has the same colour. The file
+still stores the class colour in `itemRgb`, and `--tool-track-colour class`
+makes the browser use it. Each stanza sets the hover with
+`mouseOver $canonicalClass | $name`: the harmonised class, then the family
+name as the tool reports it.
 
 ---
 

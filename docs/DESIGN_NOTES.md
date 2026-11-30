@@ -301,6 +301,31 @@ the segments under it read as a single LTR classification. Both designs
 now read the same column. Numbers for both changes are in
 `docs/PLAN_summary_lanes.md` section 10.2.
 
+**Short class conflicts in the segment track.** The two designs drew class
+conflicts of 20 bp or less differently. The element track absorbs such a
+segment into the element on its left and leaves it out of the element's
+conflict. The segment track drew it black. The user noticed this at
+`OX637609.1:15,074,656-15,074,658`, where two calls of different classes
+overlap by 2 bp, and left the choice of which track to change to Claude
+Code. The segment track changed: an absorbed conflict takes the colour of
+the segment it is attached to. The 20 bp threshold already says, for the
+element track, which conflicts are too short to count as a class dispute,
+and applying it in one track only gave a black feature two meanings. The
+other option was to show these conflicts in the element track. That would
+undo the sliver rule, and the rule is there because short segments used to
+split one repeat into several elements (`docs/SPECIFICATION.md`, "The
+element"). The segment keeps its boundaries, its `conflict` field and its
+hover, so the disagreement can still be read in the segment track. Numbers
+are in `docs/PLAN_summary_lanes.md` section 10.3.
+
+**Tool colour in the per-tool tracks.** The track label had the tool's
+colour and the features had class colours: EDTA's red label sat above its
+orange Helitron features. The user asked to try one colour per tool for the
+label and the features, with the class moved to the hover. The change is in
+trackDb: each stanza drops `itemRgb on` and gains a `mouseOver` pattern.
+The per-tool files are unchanged, and `--tool-track-colour class` restores
+the class colours.
+
 ---
 
 ## Open questions

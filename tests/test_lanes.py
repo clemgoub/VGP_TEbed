@@ -265,6 +265,10 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
     # all six lane tracks are switched on in the hub and in the IGV session
     assert trackdb.count("parent repeatSegments on") == 3
     assert trackdb.count("parent repeatElements on") == 3
+    # per-tool tracks: tool colour (no itemRgb), class-first hover, squish
+    stanza = trackdb.split("track repeat_rm2\n")[1].split("\n\n")[0]
+    assert "itemRgb" not in stanza and "visibility squish" in stanza
+    assert "mouseOver $canonicalClass | $name" in stanza
     assert cli.main(["session", "--hub", str(asm),
                      "--out", str(tmp_path / "igv.xml")]) == 0
     xml = (tmp_path / "igv.xml").read_text()
@@ -305,10 +309,43 @@ def test_a_conflicted_sliver_does_not_colour_its_element(tmp_path):
     assert list(zip(el.chromStart, el.chromEnd)) == [(100, 700)]
     assert el.conflict.iloc[0] == "none"
     assert el.itemRgb.iloc[0] != summary.CONFLICT_RGB
-    # the segment track keeps the sliver and shows the conflict there
+    # the segment track keeps the sliver as a feature and states the conflict
+    # in its fields and hover, in the colour of the segment it is attached to
     seg = t["te"][1]
     assert seg_list(seg) == ["100-390:2", "390-400:2", "400-700:2"]
-    assert seg.itemRgb.iloc[1] == summary.CONFLICT_RGB
+    assert seg.conflict.tolist() == ["none", "class", "none"]
+    assert seg.itemRgb.iloc[1] == seg.itemRgb.iloc[0] != summary.CONFLICT_RGB
+    assert ("disagree at class over 10 bp (coloured as the adjoining segment)"
+            in hover(seg, 390, 400))
+    assert summary.check_lane(*t["te"]) == []
+
+
+def test_a_short_overlap_of_two_classes_is_not_black_in_either_design(tmp_path):
+    # The pattern at OX637609.1:15,074,656-15,074,658: rm2's DNA call starts
+    # 2 bp before edta's LINE call ends.
+    t = build_tables(tmp_path, [
+        ("rm2", 100, 330, "LINE/L1"), ("rm2", 330, 400, "DNA/TcMar-Tc1"),
+        ("edta", 100, 332, "LINE/L1")])
+    seg, el = t["te"][1], t["te"][2]
+    assert seg_list(seg) == ["100-330:2", "330-332:2", "332-400:1"]
+    assert seg.conflict.tolist() == ["none", "class", "none"]
+    assert summary.CONFLICT_RGB not in seg.itemRgb.tolist()
+    assert seg.itemRgb.iloc[1] == seg.itemRgb.iloc[0]
+    assert list(zip(el.chromStart, el.chromEnd)) == [(100, 332), (332, 400)]
+    assert summary.CONFLICT_RGB not in el.itemRgb.tolist()
+    assert summary.check_lane(*t["te"]) == []
+
+
+def test_a_short_conflict_with_no_segment_before_it_stays_black(tmp_path):
+    # Nothing to attach the 10 bp to on its left: both designs keep it black.
+    t = build_tables(tmp_path, [
+        ("rm2", 100, 110, "LTR/Gypsy"), ("pantera", 100, 400, "DNA/TcMar-Tc1")])
+    seg, el = t["te"][1], t["te"][2]
+    assert seg_list(seg) == ["100-110:2", "110-400:1"]
+    assert seg.itemRgb.iloc[0] == summary.CONFLICT_RGB
+    assert "coloured as" not in hover(seg, 100, 110)
+    assert list(zip(el.chromStart, el.chromEnd)) == [(100, 110), (110, 400)]
+    assert el.itemRgb.iloc[0] == summary.CONFLICT_RGB
 
 
 def test_element_support_never_exceeds_eligible(tmp_path):

@@ -96,6 +96,46 @@ def _weighted_mode(gid: np.ndarray, values: np.ndarray, weights: np.ndarray) -> 
     return pick.v.to_numpy()
 
 
+def _sliver_sources(seg: pd.DataFrame, sliver_bp: int = 20):
+    """For each (sorted) segment, the row whose class and conflict it takes.
+
+    A sliver (<= sliver_bp) that touches the segment before it takes them from
+    the nearest row to its left that is not such a sliver. Every other row is
+    its own source. Returns (adj, src_idx): whether the row touches the one
+    before it, and the index of its source row.
+    """
+    n = len(seg)
+    adj = np.zeros(n, dtype=bool)
+    adj[1:] = ((seg.chromStart.to_numpy()[1:] == seg.chromEnd.to_numpy()[:-1]) &
+               (seg.chrom.to_numpy()[1:] == seg.chrom.to_numpy()[:-1]))
+    sliver = (seg.chromEnd - seg.chromStart).to_numpy() <= sliver_bp
+    own = ~(sliver & adj)
+    if n:
+        own[0] = True
+    return adj, np.maximum.accumulate(np.where(own, np.arange(n), -1))
+
+
+def absorbed_conflicts(seg: pd.DataFrame, sliver_bp: int = 20):
+    """Class conflicts that the element track absorbs into a neighbour.
+
+    Returns (absorbed, src_idx). ``absorbed`` marks the rows of *seg* (sorted)
+    that carry a conflict at class level or above while the element they
+    belong to does not: slivers of ``sliver_bp`` or less, attached to the
+    segment on their left. ``src_idx`` is the row each one is attached to.
+    The segment track draws these rows in the colour of that row, so a black
+    segment lies inside a black element.
+    """
+    n = len(seg)
+    if n == 0:
+        return np.zeros(0, dtype=bool), np.zeros(0, dtype=np.int64)
+    _, src_idx = _sliver_sources(seg, sliver_bp)
+    gid = _element_groups(seg, sliver_bp)
+    cd = seg.conflict_depth.to_numpy()
+    lens = (seg.chromEnd - seg.chromStart).to_numpy()
+    elem_state = conflict_state(_element_conflict(gid, cd, lens, sliver_bp))[gid]
+    return (conflict_state(cd) == 2) & (elem_state != 2), src_idx
+
+
 def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
     """Group ids assigning each (sorted) segment to a display ELEMENT.
 
@@ -128,16 +168,9 @@ def _element_groups(seg: pd.DataFrame, sliver_bp: int = 20) -> np.ndarray:
     flanking classes, so a genuine change still splits.
     """
     n = len(seg)
-    adj = np.zeros(n, dtype=bool)
-    adj[1:] = ((seg.chromStart.to_numpy()[1:] == seg.chromEnd.to_numpy()[:-1]) &
-               (seg.chrom.to_numpy()[1:] == seg.chrom.to_numpy()[:-1]))
+    adj, src_idx = _sliver_sources(seg, sliver_bp)
     cp = seg.consensus_path.to_numpy()
     cf = seg.conflict_depth.to_numpy()
-    sliver = (seg.chromEnd - seg.chromStart).to_numpy() <= sliver_bp
-    own = ~(sliver & adj)
-    if n:
-        own[0] = True
-    src_idx = np.maximum.accumulate(np.where(own, np.arange(n), -1))
     cp_eff = cp[src_idx]
     cf_eff = conflict_state(cf)[src_idx]
     compat = np.zeros(n, dtype=bool)
@@ -723,7 +756,8 @@ def _base_rgb(consensus_path, conflict_depth, palette) -> np.ndarray:
 
 
 def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
-                     mode: str = "mask+colour", palette=None) -> pd.DataFrame:
+                     mode: str = "mask+colour", palette=None,
+                     sliver_bp: int = 20) -> pd.DataFrame:
     """Merge adjacent segments that share one supporting-tool set.
 
     ``segment_all`` also cuts where a tool's class, vote or evidence changes.
@@ -736,7 +770,14 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
                    that of the classification the sub-runs share
       mask+class   every row of *seg* is kept and only reshaped
 
-    ``base_rgb`` is the unshaded colour of each output row.
+    ``base_rgb`` is the unshaded colour of each output row. A run made only
+    of class conflicts that the element track absorbs (see
+    :func:`absorbed_conflicts`) keeps its boundaries, its conflict fields and
+    its hover, and is drawn in the colour of the segment it is attached to
+    and not in the conflict colour. ``absorbed`` marks those runs. In
+    mask+colour mode such a run never merges into its neighbour and never
+    into a conflict that stays black, so a black segment always lies inside
+    a black element.
 
     Inside a merged run:
       agree_depth     minimum over the sub-runs, lowered further to the depth
@@ -763,7 +804,7 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
     n = len(seg)
     cols = (["chrom", "chromStart", "chromEnd", "mask", "n_support", "n_eligible",
              "agree_depth", "conflict_depth", "consensus_path", "mean_div",
-             "base_rgb", "counted_mask", "gated_mask"]
+             "base_rgb", "absorbed", "counted_mask", "gated_mask"]
             + [f"lab_{t.tool_id}" for t in tools])
     if palette is None:
         raise ValueError("coalesce_by_mask needs the palette to colour segments")
@@ -775,12 +816,18 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
     mask = seg["mask"].to_numpy()
     row_rgb = _base_rgb(seg.consensus_path.to_numpy(),
                         seg.conflict_depth.to_numpy(), palette)
+    row_absorbed, src_idx = absorbed_conflicts(seg, sliver_bp)
+    src_rgb = row_rgb[src_idx]
+    row_absorbed &= src_rgb != CONFLICT_RGB
     new = np.ones(n, dtype=bool)
     if mode in ("mask", "mask+colour"):
         same = ((chrom[1:] == chrom[:-1]) & (s[1:] == e[:-1]) &
                 (mask[1:] == mask[:-1]))
         if mode == "mask+colour":
-            same &= row_rgb[1:] == row_rgb[:-1]
+            # An absorbed conflict and a conflict that stays black are drawn
+            # in different colours, so the run is cut between them.
+            same &= ((row_rgb[1:] == row_rgb[:-1]) &
+                     (row_absorbed[1:] == row_absorbed[:-1]))
         new[1:] = ~same
     starts = np.flatnonzero(new)
     last = np.append(starts[1:], n) - 1
@@ -836,6 +883,9 @@ def coalesce_by_mask(seg: pd.DataFrame, tools, registry,
     # the colour is not recomputed from the shared consensus here.
     out["base_rgb"] = (row_rgb[starts] if mode != "mask" else
                        _base_rgb(out.consensus_path.to_numpy(), conflict, palette))
+    absorbed = np.minimum.reduceat(row_absorbed.astype(np.uint8), starts) > 0
+    out["absorbed"] = absorbed
+    out.loc[absorbed, "base_rgb"] = src_rgb[starts][absorbed]
 
     vote = seg.vote_mask.to_numpy()
     class_mask = seg.class_mask.to_numpy()
@@ -889,7 +939,8 @@ def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
     of supporting tools. The colour is ``base_rgb`` (the consensus class
     colour of the element tracks) mixed with white according to the same
     number (*ramp*), so both designs use one colour per class. The conflict
-    colour is never shaded.
+    colour is never shaded. A run flagged ``absorbed`` has the colour of its
+    neighbour and a hover that still states the disagreement.
     A 1-tool segment is drawn at full height and nothing is filtered.
     """
     tools = list(tools)
@@ -932,8 +983,17 @@ def build_segment_bed(runs: pd.DataFrame, lane, tools, ramp) -> pd.DataFrame:
     agreement = np.array([LEVEL_NAMES.get(int(x), str(x)) for x in ad], dtype=object)
     conflict = np.array(["none" if x < 0 else LEVEL_NAMES.get(int(x) + 1, str(x))
                          for x in cd], dtype=object)
+    lens_str = (runs.chromEnd.to_numpy() - runs.chromStart.to_numpy()).astype(str)
+    absorbed = (runs.absorbed.to_numpy().astype(bool) if "absorbed" in runs
+                else np.zeros(n, dtype=bool))
+    # The hover of an absorbed conflict keeps the statement of the conflict
+    # and adds why the segment is not black.
+    disagree = np.where(absorbed,
+                        "disagree at " + conflict + " over " + lens_str.astype(object)
+                        + " bp (coloured as the adjoining segment)",
+                        "disagree at " + conflict)
     clause = np.where(
-        cd >= 0, "disagree at " + conflict,
+        cd >= 0, disagree,
         np.where(n_counted >= 2, "agree to " + agreement,
                  np.where(n_counted == 1, "single classification (" + single + ")",
                           "unclassified")))
@@ -1031,6 +1091,12 @@ def check_lane(seg_l: pd.DataFrame, seg_bed: pd.DataFrame, elem_bed: pd.DataFram
             # is equal class colour
             rgb = b.itemRgb.to_numpy()
             dup &= rgb[1:] == rgb[:-1]
+            # An absorbed class conflict is drawn in its neighbour's colour
+            # and stays a feature of its own.
+            severe = np.isin(b.conflict.to_numpy().astype(str),
+                             [LEVEL_NAMES[d] for d in (1, 2, 3)])
+            absorbed = severe & (rgb != CONFLICT_RGB)
+            dup &= ~(absorbed[1:] | absorbed[:-1])
         if dup.any():
             errs.append(f"{int(dup.sum())} adjacent segment pair(s) share the "
                         "same supportingTools"

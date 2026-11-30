@@ -70,7 +70,7 @@ def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
                                 conflict_depth_threshold=conflict_threshold)
     seg_l = segment.add_eligibility(seg_l, lane_tools, reg)
     runs = summary.coalesce_by_mask(seg_l, lane_tools, reg, mode=segment_split,
-                                    palette=palette)
+                                    palette=palette, sliver_bp=sliver)
     seg_bed = summary.build_segment_bed(runs, lane, lane_tools, ramp)
     elem = summary.merge_for_display(seg_l, sliver_bp=sliver)
     ts, te = summary.core_runs(seg_l, elem, sliver_bp=sliver)
@@ -267,10 +267,13 @@ def build(args: argparse.Namespace) -> int:
 
     # --- hub configuration -------------------------------------------------
     hub.write_trackdb(ran, os.path.join(outdir, "trackDb.txt"), palette,
-                      tools=list(tools), vocab_version=cmap.version, lanes=lanes)
+                      tools=list(tools), vocab_version=cmap.version, lanes=lanes,
+                      tool_track_colour=args.tool_track_colour)
     hub.write_docs(outdir, args.assembly, cmap, ran, lanes=lanes, ramp=ramp,
                    settings={"segment_split": args.segment_split,
-                             "sliver": args.sliver}, palette=palette)
+                             "sliver": args.sliver,
+                             "tool_track_colour": args.tool_track_colour},
+                   palette=palette)
 
     hub.write_hub_files(args.out, args.assembly, args.twobit,
                         email=args.email, description=args.description,
@@ -339,7 +342,9 @@ def main(argv=None) -> int:
                         "counts as a genuine conflict (default 3 = order)")
     b.add_argument("--sliver", type=int, default=20,
                    help="element tracks: segments this short are absorbed into "
-                        "neighbours (default 20). Segment tracks keep them.")
+                        "neighbours (default 20). Segment tracks keep them, "
+                        "and draw a class conflict this short in the "
+                        "neighbour's colour.")
     b.add_argument("--lanes", default="config/lanes.tsv",
                    help="summary lane table (default: config/lanes.tsv)")
     b.add_argument("--support-ramp", default="config/support_ramp.tsv",
@@ -350,6 +355,10 @@ def main(argv=None) -> int:
                         "the class colour changes (mask+colour, default), only "
                         "where the tool set changes (mask), or wherever any "
                         "tool's class changes (mask+class)")
+    b.add_argument("--tool-track-colour", choices=hub.TOOL_TRACK_COLOURS,
+                   default="tool",
+                   help="per-tool tracks: draw every feature in the tool's "
+                        "colour (tool, default) or in its class colour (class)")
     b.add_argument("--no-check", action="store_true", help="skip hubCheck")
     # A distinct --hub-name makes a hub that coexists with the shared one on
     # hubSpace: separate folder, separate hub identity, so a saved session

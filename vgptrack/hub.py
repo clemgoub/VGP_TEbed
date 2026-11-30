@@ -73,15 +73,29 @@ DEFAULT_SHORT_LABEL = "VGP Repeat Consensus"
 DEFAULT_LONG_LABEL = "Multi-tool repeat annotation consensus for VGP assemblies"
 
 
+TOOL_TRACK_COLOURS = ("tool", "class")
+
+
 def write_trackdb(ran_tools, path, palette=None, tools=None,
-                  vocab_version: str = "", lanes=None) -> str:
+                  vocab_version: str = "", lanes=None,
+                  tool_track_colour: str = "tool") -> str:
     """Emit trackDb.txt.
+
+    Default display: the six lane tracks and the two signals in dense, the
+    per-tool tracks in squish. ``tool_track_colour`` sets how the features of
+    a per-tool track are drawn: "tool" gives every feature the tool's colour
+    from tools.tsv (the colour of the track label), "class" the class colour
+    stored in the file. In both cases the hover gives the harmonised class
+    and then the family name as the tool reports it.
 
     The UCSC contributed-tracks layout requires one trackDb that works for EVERY
     assembly directory, so nothing here may reference an assembly, and every
     file named must exist in every directory -- including empty placeholders for
     tools that did not run.
     """
+    if tool_track_colour not in TOOL_TRACK_COLOURS:
+        raise ValueError(f"tool track colour must be one of {TOOL_TRACK_COLOURS}, "
+                         f"got {tool_track_colour!r}")
     L = []
     A = L.append
     A("# Multi-tool repeat annotation consensus.")
@@ -110,7 +124,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
       "colour = class (lighter = fewer tools)")
     A("    type bigBed 9 +")
     A("    itemRgb on")
-    A("    visibility pack")
+    A("    visibility dense")
     A("    priority 1")
     A("    html documentation")
     A("")
@@ -122,7 +136,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
         A(f"        longLabel {lane.long_label}")
         A("        type bigBed 9 +")
         A("        itemRgb on")
-        A("        visibility pack")
+        A("        visibility dense")
         A("        maxItems 100000")
         A("        labelFields name")
         A("        defaultLabelFields name")
@@ -185,7 +199,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
         A(f"    viewLimits 0:{vmax}")
         A("    autoScale off")
         A("    maxHeightPixels 100:40:8")
-        A("    visibility full")
+        A("    visibility dense")
         A(f"    priority {prio}")
         A("    html documentation")
         A("")
@@ -222,7 +236,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("    shortLabel Repeats by Tool")
     A("    longLabel Per-tool repeat annotation, full detail")
     A("    type bigBed 9 +")
-    A("    visibility hide")
+    A("    visibility squish")
     A("    priority 7")
     A("    html documentation")
     A("")
@@ -234,7 +248,11 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
         A(f"        shortLabel {t.short_label}{'' if getattr(t,'ran',True) else ' (n/a)'}")
         A(f"        longLabel {t.long_label}{note}")
         A("        type bigBed 9 +")
-        A("        itemRgb on")
+        # Without itemRgb the browser draws every feature in the track colour.
+        if tool_track_colour == "class":
+            A("        itemRgb on")
+        A("        visibility squish")
+        A("        mouseOver $canonicalClass | $name")
         A("        searchIndex name")
         A(f"        color {t.color}")
         A(f"        priority {t.priority}")
@@ -386,11 +404,17 @@ lane counts only its own tools.</p>
 
 <h3>Repeat support segments</h3>
 <p>A new feature starts {split_txt}. The label is the number of tools calling
-a repeat there. The colour is the consensus class, as in the element tracks,
+a repeat there; the pack and full displays draw it, the default dense display
+does not. The colour is the consensus class, as in the element tracks,
 and it is lighter where fewer tools call the repeat. Columns are tool
 counts:</p>
 <table>{ramp_rows}</table>
-<p>A conflict at class level or above is black at every count.</p>
+<p>A conflict at class level or above is black at every count, except a
+conflict of {settings.get("sliver", 20)} bp or less that touches the segment
+before it. That one is drawn in the segment's colour, because the element
+track absorbs it into that segment. An example is two calls of different
+classes that overlap by two bases. The segment stays a feature of its own,
+and its hover and its fields still state the disagreement.</p>
 <p>Nothing is filtered. A segment called by one tool is drawn at the same
 height as one called by all of them, and segments of a few bases are kept:
 they are where two tools place a boundary differently. Bases that no tool of
@@ -441,6 +465,12 @@ def write_docs(outdir: str, assembly: str, cmap, tools, lanes=None, ramp=None,
         f"<tr><td>{t.tool_id}</td><td>{t.short_label}</td>"
         f"<td>{t.version}</td><td>{t.scope}</td></tr>" for t in tools)
     lane_html = _lane_docs(lanes, ramp, settings, tools, palette)
+    tool_colour_txt = {
+        "tool": "Every feature is drawn in the tool's colour. The track "
+                "label and that tool's features in Single-tool Calls have "
+                "the same colour.",
+        "class": "Features are drawn in the colour of their harmonised class.",
+    }[(settings or {}).get("tool_track_colour", "tool")]
     html = f"""<h2>Description</h2>
 <p><b>Status: working tracks.</b> These tracks exist to curate the VGP
 transposable-element and repeat families and are under active development.
@@ -492,6 +522,12 @@ element mouseover means what it says: at no base within the element did
 thick core &mdash; even when overall support looks high. Tools' boundaries
 rarely coincide exactly; an element supported 7-of-8 across its whole length
 can still lack a single base where all 8 agree.</p>
+
+<h2>Per-tool tracks</h2>
+<p>One track per tool, with every call the tool made. {tool_colour_txt}
+Hovering gives the harmonised class first, then the family name as the tool
+reports it. The details page adds the class label exactly as the tool wrote
+it.</p>
 
 <h2>Single-tool calls</h2>
 <p>Intervals where exactly one tool made a call. The mouseover names the other

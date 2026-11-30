@@ -278,8 +278,9 @@ track repeatElements          compositeTrack on, type bigBed 12 +
 
 Default visibility: segments combined `pack`, element combined `dense`, the
 four scope lanes `hide`. As built since 2026-11-24, all six lane tracks are
-switched on: the segment lanes in `pack`, the element lanes in `dense`. The
-IGV session shows all six as well. Keep the `bed_to_bigbed(..., extra_index=["name"])`
+switched on and open in `dense`, as do the two support signals; the per-tool
+tracks open in `squish` (section 10.3). The IGV session shows all six lanes
+as well. Keep the `bed_to_bigbed(..., extra_index=["name"])`
 call for the element tracks only. Update the IGV session to the same six
 tracks with the same default visibility. Update the generated
 `documentation.html` (via `write_docs`): one section per design, the colour
@@ -469,6 +470,43 @@ its class matched the consensus or when the segment held a conflict.
 
 The saved lane segmentations of earlier builds have no `class_mask` column,
 and the track builders refuse them.
+
+### 10.3 Short class conflicts, default display, tool colours (2026-11-24)
+
+The three changes below leave the element, signal and per-tool files
+unchanged. We rebuilt the segment tracks from the lane segmentations of the
+10.2 build (`work-lanes2/staging/rebuild_segments.log`).
+
+1. Short class conflicts. A class conflict of 20 bp or less that the
+   element track absorbs into the element on its left is drawn, in the
+   segment track, in the colour of the segment it is attached to. The
+   segment keeps its boundaries, its `conflict` field and its hover. In
+   `mask+colour` mode the track is also cut between an absorbed conflict and
+   one that stays black.
+2. Default display. The lane tracks and the two support signals open in
+   `dense`, the per-tool tracks in `squish`.
+3. Tool colours. The browser draws every feature of a per-tool track in
+   the tool's colour, and the hover gives `canonicalClass | name`.
+   `--tool-track-colour class` restores the class colours.
+
+| | combined before | combined after | TE before | TE after |
+|---|---|---|---|---|
+| segments | 5,383,090 | 5,405,691 | 4,813,947 | 4,836,937 |
+| segments with a class conflict | 902,434 (94.32 Mb) | 925,035 (94.32 Mb) | 751,522 (91.74 Mb) | 774,512 (91.74 Mb) |
+| of these, absorbed and drawn in a class colour | 0 | 158,815 (1.04 Mb) | 0 | 146,263 (0.95 Mb) |
+| black segments | 902,434 (94.32 Mb) | 766,220 (93.27 Mb) | 751,522 (91.74 Mb) | 628,249 (90.79 Mb) |
+| black segment bases outside a black element | 1,044,157 | 0 | 951,427 | 0 |
+
+The segment counts rise by 22,601 and 22,990 because of the new cut. After
+the change 201,408 black segments of 20 bp or less remain in the combined
+lane and 153,887 in the TE lane; each lies inside a black element. The
+tandem lane has no class conflict, and its file is byte-identical to the one
+of the 10.2 build. The last row comes from
+`work-lanes2/staging/check_black.py`, run on the segment tracks before and
+after against the element tracks of the 10.2 build.
+
+Not measured: how the tracks draw in the browser with the new defaults, and
+whether the dense display shows the per-segment hover.
 
 ## 11. Documentation
 
