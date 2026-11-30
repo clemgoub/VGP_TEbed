@@ -1,0 +1,75 @@
+// Loads the built page in jsdom and checks it against the builder's TSV tables.
+const fs = require('fs'), path = require('path'), { JSDOM } = require('jsdom');
+const out = process.argv[2] || path.join(__dirname, '..', 'out');
+const tsv = f => { const [h, ...r] = fs.readFileSync(path.join(out, f), 'utf8').trim().split('\n').map(l => l.split('\t')); return r.map(x => Object.fromEntries(h.map((k, i) => [k, x[i]]))); };
+const statusAll = tsv('deposition_status.tsv'), mismAll = tsv('version_mismatches.tsv'), refv = tsv('reference_versions.tsv');
+const status = statusAll.filter(r => r.reference === 'freeze_table'), mism = mismAll.filter(r => r.reference === 'freeze_table');
+const errors = [];
+const dom = new JSDOM(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://genomeark.s3.amazonaws.com/downstream_analyses/repeats/tracker/index.html' });
+dom.window.addEventListener('error', e => errors.push('page error: ' + e.message));
+const w = dom.window, d = w.document, ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+const nsp = new Set(status.map(r => r.assembly_id)).size;
+ok(errors.length === 0, 'no script error ' + errors.join('; '));
+ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'grid has ' + nsp + ' assembly rows');
+// usable counts per product: page vs TSV (best record per assembly and product)
+const bestOk = {};
+for (const r of status) { const k = r.product; bestOk[k] = bestOk[k] || new Set(); if (r.status === 'direct' || r.status === 'equivalent') bestOk[k].add(r.assembly_id); }
+let bad = [];
+d.querySelectorAll('tr.prow').forEach(tr => { const p = tr.dataset.p, n = +tr.querySelector('.nok').textContent; if (n !== (bestOk[p] || new Set()).size) bad.push(p + ' page=' + n + ' tsv=' + (bestOk[p] || new Set()).size); });
+ok(d.querySelectorAll('tr.prow').length > 0 && bad.length === 0, 'usable counts per product match deposition_status.tsv ' + bad.join(', '));
+// tool-set KPI vs TSV
+const set = ['rm2_out', 'edta_gff', 'pantera_out'], all = [...new Set(status.map(r => r.assembly_id))];
+const nset = all.filter(a => set.every(p => bestOk[p] && bestOk[p].has(a))).length;
+ok(+d.querySelector('#kset').textContent === nset, 'core-set KPI = ' + nset);
+// filter by complete set
+d.querySelector('#ff').value = 'set_ok'; d.querySelector('#ff').dispatchEvent(new w.Event('change'));
+ok(d.querySelectorAll('#grid tbody tr').length === nset, 'filter "tool set complete" lists ' + nset + ' rows');
+d.querySelector('#ff').value = ''; d.querySelector('#ff').dispatchEvent(new w.Event('change'));
+// search
+d.querySelector('#q').value = 'black goby'; d.querySelector('#q').dispatchEvent(new w.Event('input'));
+ok(d.querySelectorAll('#grid tbody tr').length === 1, 'search "black goby" gives 1 row');
+d.querySelector('#q').value = ''; d.querySelector('#q').dispatchEvent(new w.Event('input'));
+// library and legacy columns toggle
+const ncol0 = d.querySelectorAll('#grid thead th.p').length;
+const lib = d.querySelector('input.tier[value=library]'); lib.checked = true; lib.dispatchEvent(new w.Event('change'));
+ok(d.querySelectorAll('#grid thead th.p').length > ncol0, 'library columns appear when toggled');
+// mismatch table
+ok(d.querySelectorAll('#mt tr').length - 1 === mism.length, 'mismatch table has ' + mism.length + ' rows (page ' + (d.querySelectorAll('#mt tr').length - 1) + ')');
+// drawer
+const cell = d.querySelector('#grid td.c:not(.absent)'); cell.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+ok(d.querySelector('#drawer').classList.contains('on') && d.querySelectorAll('#drawer .rec').length >= 2, 'clicking a cell opens the detail panel');
+// sort
+d.querySelector('#grid th.s[data-k=length]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'sorting keeps all rows');
+// reference switch: most used version
+{
+  const radio = d.querySelector('input[name=ref][value=most_used]'); radio.checked = true; radio.dispatchEvent(new w.Event('change'));
+  const st2 = statusAll.filter(r => r.reference === 'most_used'), ok2 = {};
+  for (const r of st2) { ok2[r.product] = ok2[r.product] || new Set(); if (r.status === 'direct' || r.status === 'equivalent') ok2[r.product].add(r.assembly_id); }
+  const bad2 = [];
+  d.querySelectorAll('tr.prow').forEach(tr => { const p = tr.dataset.p, n = +tr.querySelector('.nok').textContent; if (n !== (ok2[p] || new Set()).size) bad2.push(p + ' page=' + n + ' tsv=' + (ok2[p] || new Set()).size); });
+  ok(bad2.length === 0, 'most-used reference: usable counts per product match deposition_status.tsv ' + bad2.join(', '));
+  const mm2 = mismAll.filter(r => r.reference === 'most_used').length;
+  ok(d.querySelectorAll('#mt tr').length - 1 === mm2, 'most-used reference: mismatch table has ' + mm2 + ' rows');
+  const nd = refv.filter(r => r.same_version === 'no').length;
+  ok(d.querySelectorAll('#refdiff tr').length - 1 === nd, 'table of differing references has ' + nd + ' rows');
+  ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'most-used reference: grid keeps ' + nsp + ' rows');
+  const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
+  ok(+d.querySelector('#kset').textContent === nset, 'switching back restores the freeze-table counts');
+}
+// live listing (same-origin situation emulated: node fetch has no CORS)
+w.fetch = (...a) => fetch(...a);
+(async () => {
+  d.querySelector('#livebtn').click();
+  for (let i = 0; i < 120 && /Listing/.test(d.querySelector('#live').textContent); i++) await new Promise(r => setTimeout(r, 500));
+  const t = d.querySelector('#live').textContent; console.log('live: ' + t.slice(0, 140));
+  ok(/object\(s\) modified after this snapshot/.test(t), 'live listing parses the S3 response');
+  ok(errors.length === 0, 'no script error at end ' + errors.join('; '));
+})();
+// the same page served from another origin (GitHub Pages): no live button, no script error
+{
+  const errs = [];
+  const dom2 = new JSDOM(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://example.github.io/tracker/' });
+  dom2.window.addEventListener('error', e => errs.push(e.message));
+  ok(errs.length === 0 && !dom2.window.document.querySelector('#livebtn') && dom2.window.document.querySelectorAll('#grid tbody tr').length === nsp, 'page served from another origin renders without the live button');
+}

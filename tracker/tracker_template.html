@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VGP repeat annotations: GenomeArk deposition tracker</title>
+<style>
+:root{--ink:#1f2933;--mute:#5b6775;--line:#d9dee5;--bg:#f6f7f9;--card:#fff;--accent:#1b5e8c}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 22px 0}
+h1{font-size:19px;margin:0 0 2px}
+h2{font-size:15px;margin:22px 0 8px}
+h3{font-size:13px;margin:14px 0 6px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--mute);font-size:12.5px}
+a{color:var(--accent)}
+nav{display:flex;gap:2px;margin-top:10px;flex-wrap:wrap}
+nav button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--mute);border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+main{padding:6px 22px 60px;max-width:1700px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:10px 0;overflow-x:auto}
+.kpis{display:flex;gap:10px;flex-wrap:wrap}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 14px;min-width:150px;max-width:260px}
+.kpi b{display:block;font-size:22px}
+.kpi span{color:var(--mute);font-size:12px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;margin:6px 0}
+.sw{display:inline-block;width:13px;height:13px;border-radius:2px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(0,0,0,.12)}
+.bar{display:flex;height:18px;border-radius:3px;overflow:hidden;background:#e9ecf0}
+.bar i{display:block;height:100%}
+table{border-collapse:collapse;font-size:12.5px}
+th,td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{background:#eef1f4;position:sticky;top:0;z-index:2;font-weight:600;white-space:nowrap}
+th.s{cursor:pointer}th.s:hover{background:#e2e7ec}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td:first-child{white-space:nowrap}
+td:has(>.chip){min-width:210px}
+td.c{text-align:center;cursor:pointer;width:46px;color:#fff;font-weight:700;border-left:2px solid var(--card);border-bottom:2px solid var(--card);padding:3px 2px}
+td.c.absent{cursor:default;color:transparent}
+td.c sup{font-size:9px;font-weight:400}
+td.c.warn{outline:2px solid #111;outline-offset:-3px}
+th.p{writing-mode:vertical-rl;transform:rotate(180deg);height:104px;padding:6px 3px;text-align:left;font-weight:500}
+th.grp{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);text-align:center;border-left:2px solid var(--card);height:24px}
+.wrap{overflow:auto;max-height:76vh;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+input[type=search],select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:4px;background:#fff}
+input[type=search]{width:290px;max-width:100%}
+select{max-width:100%}
+button.b{font:inherit;padding:5px 10px;border:1px solid var(--line);border-radius:4px;background:#fff;cursor:pointer}
+button.b:hover{background:#eef1f4}
+label.ck{white-space:nowrap}
+em.sci{color:var(--mute)}
+.pill{display:inline-block;border-radius:9px;padding:0 7px;font-size:11.5px;color:#fff;white-space:nowrap}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:3px;padding:0 5px;margin:1px 2px 1px 0;font-size:11.5px;background:#fafbfc;white-space:nowrap}
+.flag{color:#a04a00;font-size:11.5px}
+aside{position:fixed;top:0;right:0;width:min(560px,96vw);height:100vh;background:var(--card);border-left:1px solid var(--line);box-shadow:-6px 0 18px rgba(0,0,0,.12);transform:translateX(102%);transition:transform .15s;overflow:auto;padding:16px 18px 40px;z-index:10}
+aside.on{transform:none}
+aside .x{float:right}
+.rec{border:1px solid var(--line);border-radius:5px;padding:8px 10px;margin:8px 0;font-size:12.5px}
+.rec dl{display:grid;grid-template-columns:150px 1fr;gap:2px 8px;margin:6px 0 0}
+.rec dt{color:var(--mute)}.rec dd{margin:0;word-break:break-word}
+code{font:12px ui-monospace,Menlo,Consolas,monospace;background:#f0f2f5;padding:0 3px;border-radius:2px}
+.heat td{text-align:right;font-variant-numeric:tabular-nums}
+.note{color:var(--mute);font-size:12.5px;max-width:980px}
+details summary{cursor:pointer}
+#live{font-size:12.5px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>VGP repeat annotations: GenomeArk deposition tracker</h1>
+  <div class="sub" id="meta"></div>
+  <div class="tools" style="margin:8px 0 0"><b>Reference assembly</b>
+    <label class="ck"><input type="radio" name="ref" value="freeze_table" checked> accession in the freeze table</label>
+    <label class="ck"><input type="radio" name="ref" value="most_used"> version used by most tools</label>
+    <span class="sub" id="refnote"></span></div>
+  <nav id="tabs">
+    <button data-t="overview" class="on">Overview</button>
+    <button data-t="assemblies">Assemblies</button>
+    <button data-t="mismatch">Assembly version mismatches</button>
+    <button data-t="changes">Deposits and changes</button>
+    <button data-t="methods">Definitions</button>
+  </nav>
+</header>
+<main>
+<section id="overview" class="on"></section>
+<section id="assemblies">
+  <div class="tools">
+    <input type="search" id="q" placeholder="Search species, ToLID or accession">
+    <select id="fl"></select>
+    <select id="ff">
+      <option value="">All assemblies</option>
+      <option value="set_ok">Selected tool set complete</option>
+      <option value="set_missing">Selected tool set incomplete</option>
+      <option value="mismatch">Any deposit on another accession</option>
+      <option value="impact">Any deposit with impact (not direct or equivalent)</option>
+      <option value="none">No annotation deposited</option>
+      <option value="stale">Reference accession superseded or suppressed at NCBI</option>
+    </select>
+    <label class="ck"><input type="checkbox" class="tier" value="track" checked> annotations</label>
+    <label class="ck"><input type="checkbox" class="tier" value="library"> libraries</label>
+    <label class="ck"><input type="checkbox" class="tier" value="legacy"> legacy runs</label>
+    <button class="b" id="dl">Download status table (TSV)</button>
+    <span class="sub" id="nrows"></span>
+  </div>
+  <div class="legend" id="legend2"></div>
+  <div class="wrap"><table id="grid"></table></div>
+</section>
+<section id="mismatch"></section>
+<section id="changes"></section>
+<section id="methods"></section>
+</main>
+<aside id="drawer"></aside>
+<script>const D=/*__DATA__*/null;</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V={
+ direct:{label:'Run on the reference accession',color:'#17665a',glyph:'\u25CF'},
+ equivalent:{label:'Other accession, same sequences (no impact)',color:'#63b5a3',glyph:'\u2248'},
+ near_equivalent:{label:'Other version, \u2265'+D.near_equivalent_pct+'% of bp unchanged',color:'#d4ac2b',glyph:'~'},
+ partial:{label:'Other version, <'+D.near_equivalent_pct+'% of bp unchanged',color:'#d9772b',glyph:'\u25D0'},
+ not_comparable:{label:'Different assembly, no shared sequence',color:'#b03a57',glyph:'\u2715'},
+ incomplete:{label:'Reference sequences present, some chromosomes without annotation',color:'#8a6bb8',glyph:'\u25C7'},
+ unverified:{label:'Assembly version not verifiable',color:'#7f8ca3',glyph:'?'},
+ unknown:{label:'Assemblies could not be compared',color:'#7f8ca3',glyph:'?'},
+ absent:{label:'Not deposited',color:'#e9ecf0',glyph:''}};
+const ORDER=['direct','equivalent','near_equivalent','partial','incomplete','not_comparable','unverified','unknown','absent'];
+const USABLE=['direct','equivalent'];
+const REL={exact:'reference accession',twin:'GenBank/RefSeq twin of the reference accession',other_version:'another version of the reference assembly',other_assembly:'another assembly of the species',same_id:'named by ToLID (same as the freeze table ID)',other_id:'named by ToLID (differs from the freeze table ID)'};
+const DIFF={identical:'identical sequence set',organelle_only:'only organelle records differ',freeze_subset:'all reference nuclear sequences unchanged; run assembly has further sequences',sequence_set_changed:'sequences added or dropped, none revised',sequences_revised:'some sequences revised',no_shared_sequences:'no shared sequence'};
+const CONTENT={ids_in_freeze:'sequence IDs read from the file are sequences of the reference assembly',ids_in_twin:'sequence IDs read from the file are those of the RefSeq twin',ids_not_in_freeze:'sequence IDs read from the file are NOT in the reference assembly',ids_partly_in_freeze:'only some sequence IDs read from the file are in the reference assembly',renamed_ids:'file uses its own sequence names (not INSDC accessions)',no_ids:'no sequence ID found in the part that was read',no_reference_report:'no NCBI sequence records for the reference accession'};
+const stale=s=>s.freeze_is_latest===false||(s.ncbi_status&&s.ncbi_status!=='current');
+const warns=(p,r)=>r&&p.id_type==='acc'&&(r.content==='ids_not_in_freeze'||r.content==='ids_partly_in_freeze')&&(r.verdict==='direct'||r.verdict==='equivalent');
+const P=D.products, PID=Object.fromEntries(P.map(p=>[p.product_id,p]));
+const S=D.species;
+const TIERS={track:'Genome annotations',library:'Repeat libraries',legacy:'Legacy runs (not counted)'};
+const st={tiers:{track:true,library:false,legacy:false},set:['rm2_out','edta_gff','pantera_out'].filter(p=>PID[p]),sort:null,dir:1};
+const REFKEYS=['acc','asm_name','ncbi_status','paired','pair_differences','length','release','freeze_is_latest','cells'];
+S.forEach(s=>{s.table={};REFKEYS.forEach(k=>s.table[k]=s[k])});
+let refMode='freeze_table';
+function applyRef(mode){
+  refMode=mode;
+  S.forEach(s=>{const src=(mode==='most_used'&&s.alt)?s.alt:s.table;REFKEYS.forEach(k=>s[k]=src[k]);s.swapped=mode==='most_used'&&!!s.alt});
+  const n=S.filter(s=>s.alt).length;
+  $('#refnote').textContent=mode==='most_used'?n+' assemblies use another version than the freeze table (marked \u2260)':'for '+n+' assemblies most tools ran on another version (marked \u21C4)';
+  $$('input[name=ref]').forEach(e=>e.checked=e.value===mode);
+  renderOverview();renderGrid();renderMismatch();renderChanges();
+}
+const nUsable=cells=>P.filter(p=>p.tier==='track'&&cells[p.product_id]&&USABLE.includes(cells[p.product_id][0].verdict)).length;
+const best=(s,pid)=>(s.cells[pid]||[])[0];
+const stat=(s,pid)=>{const r=best(s,pid);return r?r.verdict:'absent'};
+const usable=(s,pid)=>USABLE.includes(stat(s,pid));
+const setOk=s=>st.set.length>0&&st.set.every(p=>usable(s,p));
+const fmtBp=n=>n==null?'':n>=1e9?(n/1e9).toFixed(2)+' Gb':n>=1e6?(n/1e6).toFixed(1)+' Mb':n>=1e3?(n/1e3).toFixed(1)+' kb':n+' bp';
+const fmtSize=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':n>=1e3?(n/1e3).toFixed(0)+' kB':n+' B';
+const day=m=>(m||'').slice(0,10);
+const ncbi=a=>'<a href="https://www.ncbi.nlm.nih.gov/datasets/genome/'+esc(a)+'/" target="_blank" rel="noopener">'+esc(a)+'</a>';
+const pill=v=>'<span class="pill" style="background:'+V[v].color+(v==='absent'?';color:#333':'')+'">'+esc(v.replace('_',' '))+'</span>';
+const legend=()=>ORDER.filter(v=>v!=='unknown').map(v=>'<span><i class="sw" style="background:'+V[v].color+'"></i>'+(V[v].glyph?'<b>'+V[v].glyph+'</b> ':'')+esc(V[v].label)+'</span>').join('');
+function direction(s,r){
+  if(!r.run_acc||r.relation!=='other_version')return '';
+  const i=s.revisions.findIndex(v=>v.gca===r.run_acc||v.gcf===r.run_acc), j=s.revisions.findIndex(v=>v.gca===s.acc);
+  if(i<0||j<0||!s.revisions[i].release||!s.revisions[j].release)return '';
+  return s.revisions[i].release<s.revisions[j].release?'older than reference':s.revisions[i].release>s.revisions[j].release?'newer than reference':'';
+}
+function visProducts(){return P.filter(p=>st.tiers[p.tier])}
+
+/* ---------- overview ---------- */
+function renderOverview(){
+  const n=S.length, ann=P.filter(p=>p.tier==='track');
+  const any=S.filter(s=>ann.some(p=>s.cells[p.product_id])).length;
+  const nset=S.filter(setOk).length;
+  const mm=mismatchPairs(), imp=mm.filter(m=>!['direct','equivalent'].includes(m.verdict)).length;
+  const nstale=S.filter(stale).length;
+  let h='<div class="kpis">'+
+   '<div class="kpi"><b>'+n+'</b><span>assemblies in the freeze list</span></div>'+
+   '<div class="kpi"><b>'+any+'</b><span>with at least one genome annotation deposited</span></div>'+
+   '<div class="kpi"><b id="kset">'+nset+'</b><span>with the selected tool set usable on the reference assembly</span></div>'+
+   '<div class="kpi"><b>'+mm.length+'</b><span>assembly \u00D7 accession mismatches, '+imp+' with impact</span></div>'+
+   '<div class="kpi"><b>'+nstale+'</b><span>reference accessions superseded or suppressed at NCBI</span></div></div>';
+  h+='<div class="card"><b>Tool set</b> <span class="sub">(usable = can be compiled into the summary track across the whole reference assembly: the tool ran on the reference accession, or on an accession with the same nuclear sequences; a difference limited to the mitochondrial record is accepted)</span><div class="tools" style="margin:6px 0">'+
+     ann.map(p=>'<label class="ck"><input type="checkbox" class="setck" value="'+p.product_id+'"'+(st.set.includes(p.product_id)?' checked':'')+'> '+esc(p.short)+'</label>').join('')+
+     '<button class="b" id="showset">List complete assemblies</button><button class="b" id="showmiss">List incomplete assemblies</button></div></div>';
+  h+='<h2>Deposition status by product</h2><div class="legend">'+legend()+'</div><div class="card"><table style="width:100%">';
+  for(const t of Object.keys(TIERS)){
+    h+='<tr><td colspan="4"><h3>'+TIERS[t]+'</h3></td></tr>';
+    for(const p of P.filter(p=>p.tier===t)){
+      const c={};S.forEach(s=>{const v=stat(s,p.product_id);c[v]=(c[v]||0)+1});
+      const ok=(c.direct||0)+(c.equivalent||0);
+      h+='<tr class="prow" data-p="'+p.product_id+'"><td style="white-space:nowrap" title="'+esc(p.tool_label+(p.version?' '+p.version:''))+'">'+esc(p.short)+'</td><td style="width:70%"><div class="bar">'+
+        ORDER.map(v=>c[v]?'<i style="width:'+(100*c[v]/n)+'%;background:'+V[v].color+'" title="'+esc(V[v].label)+': '+c[v]+'"></i>':'').join('')+
+        '</div></td><td class="num" style="white-space:nowrap"><b class="nok">'+ok+'</b> usable</td><td class="num sub" style="white-space:nowrap">'+(n-(c.absent||0))+' deposited</td></tr>';
+    }
+  }
+  h+='</table></div>';
+  const lin=[...new Set(S.map(s=>s.lineage))].sort();
+  h+='<h2>Usable genome annotations by lineage</h2><div class="card"><table class="heat"><tr><th>Lineage</th><th class="num">Assemblies</th>'+ann.map(p=>'<th class="num">'+esc(p.short)+'</th>').join('')+'<th class="num">Selected set</th></tr>';
+  for(const l of lin){
+    const ss=S.filter(s=>s.lineage===l);
+    h+='<tr><td style="text-align:left">'+esc(l)+'</td><td>'+ss.length+'</td>'+ann.map(p=>{const k=ss.filter(s=>usable(s,p.product_id)).length;return heat(k,ss.length)}).join('')+heat(ss.filter(setOk).length,ss.length)+'</tr>';
+  }
+  h+='</table><div class="note">Cells give the number of assemblies with a usable annotation and the share of the lineage.</div></div>';
+  h+='<h2>Sequence names used inside the annotation files</h2><div class="card"><table id="idstyle"><tr><th>Product</th><th class="num">GenBank accessions</th><th class="num">RefSeq accessions</th><th class="num">Other names</th><th>Version stated in the file header</th></tr>';
+  for(const p of ann){const c={},hv={};S.forEach(s=>(s.cells[p.product_id]||[]).forEach(r=>{if(r.id_style)c[r.id_style]=(c[r.id_style]||0)+1;if(r.header_version)hv[r.header_version]=(hv[r.header_version]||0)+1}));
+    h+='<tr><td>'+esc(p.short)+'</td><td class="num">'+(c.GenBank||0)+'</td><td class="num">'+(c.RefSeq||0)+'</td><td class="num">'+(c.other||0)+'</td><td>'+esc(Object.entries(hv).map(([k,v])=>k+': '+v+' files').join('; '))+(p.version&&Object.keys(hv).some(k=>!k.endsWith(p.version))?' <span class="flag">directory says '+esc(p.version)+'</span>':'')+'</td></tr>';}
+  h+='</table><div class="note">Number of files matched to a freeze-table assembly, by the kind of sequence name they use. Read from the first and last 64 kb of each file (the whole file for products named by ToLID). Files with RefSeq accessions or other names need their sequence names mapped to GenBank accessions before they are combined with GenBank-named files.</div></div>';
+  $('#overview').innerHTML=h;
+  $$('.setck').forEach(e=>e.onchange=()=>{st.set=$$('.setck').filter(x=>x.checked).map(x=>x.value);renderOverview();renderGrid()});
+  $('#showset').onclick=()=>{$('#ff').value='set_ok';show('assemblies');renderGrid()};
+  $('#showmiss').onclick=()=>{$('#ff').value='set_missing';show('assemblies');renderGrid()};
+}
+function heat(k,n){const f=n?k/n:0;return '<td style="background:rgba(23,102,90,'+(0.08+0.72*f).toFixed(2)+');color:'+(f>0.55?'#fff':'#1f2933')+'">'+k+' <small>('+Math.round(100*f)+'%)</small></td>'}
+
+/* ---------- grid ---------- */
+function rowsFiltered(){
+  const q=$('#q').value.trim().toLowerCase(), l=$('#fl').value, f=$('#ff').value, ann=P.filter(p=>p.tier==='track');
+  let rows=S.filter(s=>{
+    if(l&&s.lineage!==l)return false;
+    if(q&&!(s.id+' '+s.sci+' '+s.name+' '+s.acc+' '+(s.paired||'')+' '+s.superorder).toLowerCase().includes(q)){
+      if(!Object.values(s.cells).some(rs=>rs.some(r=>(r.run_id||'').toLowerCase().includes(q))))return false;}
+    if(f==='set_ok')return setOk(s);
+    if(f==='set_missing')return !setOk(s);
+    if(f==='mismatch')return visProducts().some(p=>(s.cells[p.product_id]||[]).some(r=>!['exact','same_id'].includes(r.relation)));
+    if(f==='impact')return visProducts().some(p=>{const r=best(s,p.product_id);return r&&!['direct','equivalent'].includes(r.verdict)});
+    if(f==='none')return !ann.some(p=>s.cells[p.product_id]);
+    if(f==='stale')return stale(s);
+    return true;});
+  if(st.sort){
+    const k=st.sort, key=s=>k.startsWith('p:')?ORDER.indexOf(stat(s,k.slice(2))):k==='length'?(s.length||0):String(s[k]||'').toLowerCase();
+    rows=[...rows].sort((a,b)=>{const x=key(a),y=key(b);return (x<y?-1:x>y?1:0)*st.dir});
+  }
+  return rows;
+}
+function renderGrid(){
+  const ps=visProducts(), rows=rowsFiltered();
+  let h='<thead><tr><th colspan="5" style="height:24px"></th>'+Object.keys(TIERS).filter(t=>st.tiers[t]).map(t=>'<th class="grp" colspan="'+P.filter(p=>p.tier===t).length+'">'+TIERS[t]+'</th>').join('')+'</tr><tr>'+
+    [['id','Assembly ID'],['name','Species'],['lineage','Lineage'],['acc','Reference accession'],['length','Size']].map(c=>'<th class="s'+(c[0]==='length'?' num':'')+'" data-k="'+c[0]+'" style="top:24px">'+c[1]+'</th>').join('')+
+    ps.map(p=>'<th class="s p" style="top:24px'+(st.set.includes(p.product_id)?';font-weight:700':'')+'" data-k="p:'+p.product_id+'" title="'+esc(p.tool_label+(p.version?' '+p.version:'')+' ('+p.kind+')')+'">'+esc(p.short)+'</th>').join('')+'</tr></thead><tbody>';
+  for(const s of rows){
+    const i=S.indexOf(s);
+    h+='<tr><td><a href="#" class="sp" data-s="'+i+'">'+esc(s.id)+'</a></td><td>'+esc(s.name)+' <em class="sci">'+esc(s.sci)+'</em></td><td>'+esc(s.lineage)+'</td><td style="white-space:nowrap">'+ncbi(s.acc)+
+       (s.swapped?' <span class="flag" title="freeze table: '+esc(s.table.acc)+'">\u2260</span>':s.alt?' <span class="flag" title="most tools ran on '+esc(s.alt.acc)+'">\u21C4</span>':'')+
+       (s.freeze_is_latest===false?' <span class="flag" title="NCBI lists a newer version: '+esc(s.latest_gca)+'">\u25B2</span>':'')+(s.ncbi_status&&s.ncbi_status!=='current'?' <span class="flag">'+esc(s.ncbi_status)+'</span>':'')+'</td><td class="num">'+fmtBp(s.length)+'</td>';
+    for(const p of ps){
+      const rs=s.cells[p.product_id]||[], r=rs[0], v=r?r.verdict:'absent';
+      const warn=warns(p,r);
+      h+='<td class="c '+v+(warn?' warn':'')+'" style="background:'+V[v].color+'" data-s="'+i+'" data-p="'+p.product_id+'" title="'+esc(p.short+': '+V[v].label+(r&&r.run_acc&&r.relation!=='exact'?' ('+r.run_acc+')':''))+'">'+V[v].glyph+(r&&r.extra?'<sup>+</sup>':'')+(rs.length>1?'<sup>'+rs.length+'</sup>':'')+'</td>';
+    }
+    h+='</tr>';
+  }
+  $('#grid').innerHTML=h+'</tbody>';
+  $('#nrows').textContent=rows.length+' of '+S.length+' assemblies';
+}
+function detailRec(s,p,r){
+  const c=r.cmp, d=direction(s,r);
+  let h='<div class="rec">'+pill(r.verdict)+' <b>'+esc(p.short)+'</b> <span class="sub">'+esc(p.tool_label+(p.version?' '+p.version:''))+'</span><div style="margin-top:4px">'+esc(r.why||'')+'</div><dl>'+
+    '<dt>Run on</dt><dd>'+(r.run_acc?ncbi(r.run_acc):'<code>'+esc(r.run_id)+'</code>')+' \u2014 '+esc(REL[r.relation]||r.relation)+(d?' ('+d+')':'')+'</dd>';
+  if(c){h+='<dt>Assembly difference</dt><dd>'+esc(DIFF[c.class]||c.class)+'</dd>'+
+    '<dt>Unchanged sequences</dt><dd>'+c.same_nseq+' of '+c.freeze_nseq+' reference sequences; '+c.pct_nuclear_bp_same+'% of nuclear bp ('+c.pct_bp_same+'% of all bp)'+'</dd>'+
+    (c.same_length_nseq?'<dt>Same length, other accession</dt><dd>'+c.same_length_nseq+' sequence(s), '+fmtBp(c.same_length_bp)+' ('+c.pct_nuclear_bp_same_length+'% of nuclear bp): possibly re-accessioned, not confirmed</dd>':'')+
+    (c.revised_nseq?'<dt>Revised in reference</dt><dd>'+c.revised_nseq+' sequence(s), '+fmtBp(c.revised_bp)+' <span class="sub">e.g. '+esc(c.revised_examples.join(', '))+'</span></dd>':'')+
+    (c.added_nseq?'<dt>Only in reference</dt><dd>'+c.added_nseq+' sequence(s), '+fmtBp(c.added_bp)+' <span class="sub">e.g. '+esc(c.added_examples.join(', '))+'</span></dd>':'')+
+    (c.dropped_nseq?'<dt>Only in run assembly</dt><dd>'+c.dropped_nseq+' sequence(s), '+fmtBp(c.dropped_bp)+' <span class="sub">e.g. '+esc(c.dropped_examples.join(', '))+'</span></dd>':'');}
+  if(r.idcount)h+='<dt>Sequence IDs in file</dt><dd>'+r.idcount[0]+' in the annotation file, '+r.idcount[1]+' of them in the reference accession; '+r.idcount[2]+' of '+r.idcount[3]+' reference chromosomes carry an annotation'+(r.idcount[4]!=null?' ('+r.idcount[4]+'% of chromosome bp)':'')+(r.idcount[5]?'; '+r.idcount[5]+' missing chromosome(s) are in the file as another accession version':'')+(r.other_acc&&r.other_acc.length?'<br>other sequences belong to '+r.other_acc.map(ncbi).join(', '):'')+'</dd>';
+  if(r.content)h+='<dt>File content check</dt><dd>'+esc(CONTENT[r.content]||r.content)+(r.ids&&r.ids.length?' <span class="sub">(e.g. '+esc(r.ids.join(', '))+(r.id_style?'; '+esc(r.id_style)+' style':'')+')</span>':'')+'</dd>';
+  if(r.header_version)h+='<dt>Version in file header</dt><dd>'+esc(r.header_version)+(p.version&&!r.header_version.endsWith(p.version)?' <span class="flag">directory says '+esc(p.version)+'</span>':'')+'</dd>';
+  h+='<dt>File</dt><dd><a href="'+esc(D.bucket+r.key)+'" target="_blank" rel="noopener">'+esc(r.key.split('/').pop())+'</a> ('+fmtSize(r.size)+(r.nfiles>1?', '+r.nfiles+' files':'')+')</dd><dt>Last modified</dt><dd>'+esc(day(r.mtime))+'</dd></dl></div>';
+  return h;
+}
+function openDrawer(i,pid){
+  const s=S[i];
+  let h='<button class="b x" id="dx">Close</button><h2 style="margin-top:0">'+esc(s.name)+' <em class="sci">'+esc(s.sci)+'</em></h2>'+
+    '<div class="sub">'+esc(s.id)+' \u00B7 '+esc(s.lineage)+' / '+esc(s.superorder)+' \u00B7 '+fmtBp(s.length)+'</div>'+
+    '<div class="rec"><dl style="margin:0"><dt>Reference accession</dt><dd>'+ncbi(s.acc)+' '+esc(s.asm_name||'')+' ('+esc(s.ncbi_status||'')+', released '+esc(s.release||'?')+')</dd>'+
+    (s.swapped?'<dt>Freeze table accession</dt><dd>'+ncbi(s.table.acc)+' '+esc(s.table.asm_name||'')+'</dd>':s.alt?'<dt>Most used version</dt><dd>'+ncbi(s.alt.acc)+' ('+esc(s.used.tools.join(', '))+')</dd>':'')+
+    '<dt>GenBank/RefSeq twin</dt><dd>'+(s.paired?ncbi(s.paired)+(s.pair_differences?' \u2014 '+esc(s.pair_differences):' \u2014 identical'):'none')+'</dd>'+
+    '<dt>Versions at NCBI</dt><dd>'+s.revisions.map(v=>esc(v.gca||'')+(v.gcf?' / '+esc(v.gcf):'')+' <span class="sub">'+esc(v.name||'')+', '+esc(v.release||'')+'</span>'+(v.gca===s.table.acc?' <b>\u2190 freeze table</b>':'')+(s.alt&&(v.gca===s.alt.acc||v.gcf===s.alt.acc)?' <b>\u2190 most used</b>':'')).join('<br>')+'</dd></dl></div>';
+  const ps=pid?[PID[pid]]:P;
+  for(const p of ps){const rs=s.cells[p.product_id]||[];
+    if(!rs.length){if(pid||p.tier!=='legacy')h+='<div class="rec">'+pill('absent')+' <b>'+esc(p.short)+'</b> <span class="sub">not deposited</span></div>';continue;}
+    rs.forEach(r=>h+=detailRec(s,p,r));}
+  if(pid)h+='<button class="b" id="dall">Show all products for this assembly</button>';
+  const d=$('#drawer');d.innerHTML=h;d.classList.add('on');
+  $('#dx').onclick=()=>d.classList.remove('on');
+  if(pid)$('#dall').onclick=()=>openDrawer(i,null);
+}
+
+/* ---------- mismatches ---------- */
+function mismatchPairs(){
+  const m=new Map();
+  S.forEach((s,i)=>{for(const p of P){if(p.tier==='legacy')continue;for(const r of (s.cells[p.product_id]||[])){
+    if(r.relation==='exact'||((r.relation==='same_id'||r.relation==='other_id')&&(r.verdict==='direct'||(r.verdict==='incomplete'&&!r.idcount[5]))))continue;
+    const run=r.run_acc||r.run_id, k=i+'|'+run;
+    if(!m.has(k))m.set(k,{i,s,run,r,verdict:r.verdict,products:[]});
+    m.get(k).products.push(p);}}});
+  return [...m.values()];
+}
+function renderMismatch(){
+  const mm=mismatchPairs(), cnt={};mm.forEach(x=>cnt[x.verdict]=(cnt[x.verdict]||0)+1);
+  let h='<p class="note">One row per assembly and accession (or ToLID) on which at least one current product was run when it is not the reference accession. '+
+    'The comparison uses the NCBI sequence reports of the two assemblies: sequences with the same accession.version are the same sequence, so coordinates on them are valid in both. Legacy runs are left out.</p>'+
+    '<div class="kpis">'+ORDER.filter(v=>cnt[v]).map(v=>'<div class="kpi" style="border-top:4px solid '+V[v].color+'"><b>'+cnt[v]+'</b><span>'+esc(V[v].label)+'</span></div>').join('')+'</div>'+
+    '<div class="tools"><input type="search" id="mq" placeholder="Search"><select id="mv"><option value="">All verdicts</option><option value="impact">With impact only</option>'+ORDER.filter(v=>cnt[v]).map(v=>'<option value="'+v+'">'+esc(v.replace('_',' '))+'</option>').join('')+'</select>'+
+    '<select id="mk"><option value="">All product kinds</option><option value="annotation">Affects a genome annotation</option><option value="library">Affects libraries only</option></select><span class="sub" id="mn"></span></div>'+
+    '<div class="wrap"><table id="mt"></table></div>';
+  const diff=S.filter(s=>s.alt);
+  h+='<h2>Assemblies where most tools ran on another version than the freeze table</h2><p class="note">The most used version is the assembly version on which the largest number of tools ran (accessions with the same nuclear sequences count as one version; ties go to the latest release). The last two columns give the number of usable genome annotations with each reference.</p>'+
+    '<div class="wrap" style="max-height:50vh"><table id="refdiff"><tr><th>Assembly ID</th><th>Species</th><th>Lineage</th><th>Freeze table accession</th><th>Tools on it</th><th>Most used version</th><th>Tools on it</th><th>Difference between the two</th><th class="num">Nuclear bp of the table version unchanged</th><th class="num">Usable, freeze table</th><th class="num">Usable, most used</th></tr>'+
+    diff.map(s=>{const c=(s.alt.vs_table||{}).cmp||{};return '<tr><td><a href="#" class="sp" data-s="'+S.indexOf(s)+'">'+esc(s.id)+'</a></td><td>'+esc(s.name)+'</td><td>'+esc(s.lineage)+'</td><td>'+ncbi(s.table.acc)+'</td><td>'+s.used.table_tools.map(t=>'<span class="chip">'+esc(t)+'</span>').join('')+'</td><td>'+ncbi(s.alt.acc)+'</td><td>'+s.used.tools.map(t=>'<span class="chip">'+esc(t)+'</span>').join('')+'</td><td>'+esc(DIFF[c.class]||'not compared')+'</td><td class="num">'+(c.pct_nuclear_bp_same==null?'':c.pct_nuclear_bp_same.toFixed(2)+'%')+'</td><td class="num">'+nUsable(s.table.cells)+'</td><td class="num">'+nUsable(s.alt.cells)+'</td></tr>'}).join('')+'</table></div>';
+  h+='<h2>Reference accessions superseded or suppressed at NCBI</h2><div class="wrap" style="max-height:40vh"><table id="stale"><tr><th>Assembly ID</th><th>Species</th><th>Lineage</th><th>Reference accession</th><th>NCBI status</th><th>Latest GenBank version</th><th>Products deposited on the latest version</th></tr>'+
+    S.filter(stale).map(s=>{const on=s.freeze_is_latest!==false?[]:P.filter(p=>(s.cells[p.product_id]||[]).some(r=>r.run_acc===s.latest_gca||s.revisions.some(v=>v.gca===s.latest_gca&&v.gcf&&v.gcf===r.run_acc)));
+      return '<tr><td><a href="#" class="sp" data-s="'+S.indexOf(s)+'">'+esc(s.id)+'</a></td><td>'+esc(s.name)+'</td><td>'+esc(s.lineage)+'</td><td>'+ncbi(s.acc)+'</td><td>'+esc(s.ncbi_status||'')+'</td><td>'+(s.latest_gca&&s.latest_gca!==s.acc?ncbi(s.latest_gca):'')+'</td><td>'+(on.map(p=>'<span class="chip">'+esc(p.short)+'</span>').join('')||'<span class="sub">none</span>')+'</td></tr>'}).join('')+'</table></div>';
+  const orph=D.orphans.filter(o=>PID[o.product].tier!=='legacy');
+  if(orph.length){h+='<h2>Deposits that match no freeze-table assembly</h2><div class="wrap" style="max-height:40vh"><table id="orph"><tr><th>Product</th><th>Run on</th><th>Organism (NCBI)</th><th>File</th><th>Last modified</th></tr>'+
+    orph.map(o=>'<tr><td>'+esc(PID[o.product].short)+'</td><td>'+(o.run_acc?ncbi(o.run_acc):esc(o.run_id))+'</td><td>'+esc(o.organism||'')+'</td><td><a href="'+esc(D.bucket+o.key)+'">'+esc(o.key.split('/').pop())+'</a></td><td>'+esc(day(o.mtime))+'</td></tr>').join('')+'</table></div>';}
+  $('#mismatch').innerHTML=h;
+  const draw=()=>{
+    const q=$('#mq').value.trim().toLowerCase(), v=$('#mv').value, k=$('#mk').value;
+    const rows=mm.filter(x=>{
+      if(v==='impact'?['direct','equivalent'].includes(x.verdict):(v&&x.verdict!==v))return false;
+      const hasAnn=x.products.some(p=>p.kind==='annotation');
+      if(k==='annotation'&&!hasAnn)return false; if(k==='library'&&hasAnn)return false;
+      return !q||(x.s.id+' '+x.s.name+' '+x.s.sci+' '+x.s.acc+' '+x.run+' '+x.s.lineage).toLowerCase().includes(q);})
+      .sort((a,b)=>ORDER.indexOf(b.verdict)-ORDER.indexOf(a.verdict)||a.s.lineage.localeCompare(b.s.lineage)||a.s.id.localeCompare(b.s.id));
+    $('#mn').textContent=rows.length+' of '+mm.length+' rows';
+    $('#mt').innerHTML='<tr><th>Assembly ID</th><th>Species</th><th>Lineage</th><th>Reference accession</th><th>Run on</th><th>Relation</th><th>Difference</th><th class="num">Nuclear bp unchanged</th><th class="num" title="Share of reference nuclear bp in sequences that differ by accession but have a same-length counterpart in the run assembly">+ same length, other accession</th><th class="num">Revised</th><th class="num">Only in reference</th><th class="num">Only in run</th><th>Verdict</th><th>Products</th></tr>'+
+      rows.map(x=>{const c=x.r.cmp||{}, d=direction(x.s,x.r);
+        return '<tr><td><a href="#" class="sp" data-s="'+x.i+'">'+esc(x.s.id)+'</a></td><td>'+esc(x.s.name)+'</td><td>'+esc(x.s.lineage)+'</td><td>'+ncbi(x.s.acc)+'</td><td>'+(x.r.run_acc?ncbi(x.run):'<code>'+esc(x.run)+'</code>')+'</td><td>'+esc({twin:'GenBank/RefSeq twin',other_version:'other version',other_assembly:'other assembly',same_id:'ToLID only',other_id:'other ToLID'}[x.r.relation]||x.r.relation)+(d?'<br><span class="sub">'+d+'</span>':'')+'</td><td>'+esc(DIFF[c.class]||'')+'</td><td class="num">'+(c.pct_nuclear_bp_same==null?'':c.pct_nuclear_bp_same.toFixed(2)+'%')+'</td><td class="num" title="'+(c.same_length_nseq||0)+' sequence(s)">'+(c.same_length_nseq?'+'+c.pct_nuclear_bp_same_length.toFixed(2)+'%':'')+'</td><td class="num" title="'+esc(fmtBp(c.revised_bp))+'">'+(c.revised_nseq||'')+'</td><td class="num" title="'+esc(fmtBp(c.added_bp))+'">'+(c.added_nseq||'')+'</td><td class="num" title="'+esc(fmtBp(c.dropped_bp))+'">'+(c.dropped_nseq||'')+'</td><td>'+pill(x.verdict)+'</td><td>'+x.products.map(p=>'<span class="chip"'+(p.kind==='annotation'?' style="font-weight:600"':'')+'>'+esc(p.short)+'</span>').join('')+'</td></tr>'}).join('');
+  };
+  $('#mq').oninput=draw;$('#mv').onchange=draw;$('#mk').onchange=draw;draw();
+}
+
+/* ---------- deposits and changes ---------- */
+function renderChanges(){
+  const sameOrigin=location.origin===new URL(D.bucket).origin;
+  let h=sameOrigin?'<div class="card"><b>Check GenomeArk now</b> <button class="b" id="livebtn">List objects newer than this snapshot</button><div id="live" class="sub"></div></div>':
+    '<p class="note">This page shows the snapshot dated at the top. It is rebuilt on a schedule; the bucket cannot be listed from a page hosted outside GenomeArk.</p>';
+  h+='<h2>Changes since the previous snapshot'+(D.previous?' <span class="sub">('+esc(D.previous)+')</span>':'')+'</h2>';
+  if(!D.changes.length)h+='<p class="note">'+(D.previous?'No tracked file was added, removed or modified.':'No previous snapshot was given to the builder.')+'</p>';
+  else{
+    const g=new Map();
+    for(const c of D.changes){const k=c.event+'|'+c.product+'|'+day(c.mtime);if(!g.has(k))g.set(k,{event:c.event,product:c.product,day:day(c.mtime),runs:new Set(),n:0});const x=g.get(k);x.runs.add(c.run_id);x.n++;}
+    h+='<div class="wrap" style="max-height:50vh"><table id="chg"><tr><th>Event</th><th>Product</th><th>Object date</th><th class="num">Assemblies</th><th class="num">Files</th><th>Runs</th></tr>'+
+      [...g.values()].sort((a,b)=>b.day.localeCompare(a.day)||a.product.localeCompare(b.product)).map(x=>'<tr><td>'+esc(x.event)+'</td><td>'+esc((PID[x.product]||{}).short||x.product)+'</td><td>'+esc(x.day)+'</td><td class="num">'+x.runs.size+'</td><td class="num">'+x.n+'</td><td><details><summary>show</summary>'+[...x.runs].sort().map(r=>'<span class="chip">'+esc(r)+'</span>').join('')+'</details></td></tr>').join('')+'</table></div>';
+  }
+  const months=new Map(), cols=P.filter(p=>p.tier!=='legacy');
+  S.forEach(s=>cols.forEach(p=>(s.cells[p.product_id]||[]).forEach(r=>{const m=(r.mtime||'').slice(0,7);if(!months.has(m))months.set(m,{});months.get(m)[p.product_id]=(months.get(m)[p.product_id]||0)+1})));
+  h+='<h2>Deposits by month of last modification</h2><div class="wrap" style="max-height:50vh"><table><tr><th>Month</th>'+cols.map(p=>'<th class="num">'+esc(p.short)+'</th>').join('')+'</tr>'+
+    [...months.keys()].sort().reverse().map(m=>'<tr><td>'+esc(m)+'</td>'+cols.map(p=>'<td class="num">'+(months.get(m)[p.product_id]||'')+'</td>').join('')+'</tr>').join('')+'</table></div>'+
+    '<p class="note">Counts files matched to a freeze-table assembly, by the S3 LastModified date of the object. A file that is uploaded again moves to the later month.</p>';
+  $('#changes').innerHTML=h;
+  if(sameOrigin)$('#livebtn').onclick=liveCheck;
+}
+async function liveCheck(){
+  const out=$('#live');out.textContent='Listing GenomeArk\u2026';
+  try{
+    let token=null,n=0;const newer=[];
+    do{
+      const u=D.bucket+'?list-type=2&prefix='+encodeURIComponent(D.root)+(token?'&continuation-token='+encodeURIComponent(token):'');
+      const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);
+      const x=new DOMParser().parseFromString(await r.text(),'application/xml');
+      for(const c of x.getElementsByTagName('Contents')){n++;const k=c.getElementsByTagName('Key')[0].textContent,m=c.getElementsByTagName('LastModified')[0].textContent;if(m>D.generated)newer.push([k,m]);}
+      token=x.getElementsByTagName('IsTruncated')[0].textContent==='true'?x.getElementsByTagName('NextContinuationToken')[0].textContent:null;
+    }while(token);
+    newer.sort((a,b)=>b[1].localeCompare(a[1]));
+    out.innerHTML='<b>'+newer.length+'</b> object(s) modified after this snapshot; '+n+' objects listed now, '+D.n_keys+' in the snapshot.'+(newer.length?'<div class="wrap" style="max-height:30vh;margin-top:6px"><table><tr><th>Last modified</th><th>Object</th></tr>'+newer.slice(0,500).map(x=>'<tr><td>'+esc(x[1])+'</td><td><a href="'+esc(D.bucket+x[0])+'">'+esc(x[0].slice(D.root.length))+'</a></td></tr>').join('')+'</table></div>':'');
+  }catch(e){out.textContent='Live listing failed ('+e.message+'). The bucket sends no CORS header, so this check works only when the page is served from '+D.bucket+'.';}
+}
+
+/* ---------- definitions ---------- */
+function renderMethods(){
+  $('#methods').innerHTML='<div class="card note" style="max-width:1000px;color:var(--ink)">'+
+  '<h2 style="margin-top:0">What is tracked</h2><p>Each row is an assembly of the VGP freeze list (<a href="'+esc(D.bucket+D.freeze_file)+'">'+esc(D.freeze_file.split('/').pop())+'</a>). Each column is a product that a tool deposits under <code>'+esc(D.root)+'</code> on GenomeArk. A product is recognised by a file-name pattern; the accession or ToLID in the name says which assembly the tool ran on.</p>'+
+  '<table><tr><th>Product</th><th>Tool</th><th>Kind</th><th>Group</th><th>Named by</th></tr>'+P.map(p=>'<tr><td>'+esc(p.short)+'</td><td>'+esc(p.tool_label+(p.version?' '+p.version:''))+'</td><td>'+esc(p.kind)+'</td><td>'+esc(TIERS[p.tier])+'</td><td>'+(p.id_type==='acc'?'accession':'ToLID')+'</td></tr>').join('')+'</table>'+
+  '<h2>Reference assembly</h2><p>Every status is relative to a reference accession, chosen with the switch at the top of the page. <b>Accession in the freeze table</b>: the Accession column of the freeze list linked above; this table can change. <b>Version used by most tools</b>: the assembly version on which the largest number of tools deposited a current product. Accessions with the same nuclear sequences (a GenBank accession and its RefSeq twin) count as one version, each tool counts once, and a tie goes to the latest release. A file named by ToLID counts for the version that holds most of its sequence IDs. The rows of the page are always the assemblies of the freeze table.</p>'+
+  '<h2>Status of a deposit</h2><p><b>Usable</b> means that the annotation can be compiled into the summary track across the whole reference assembly on the UCSC browser: every nuclear sequence of the reference accession is the same record in the assembly the tool ran on. A difference limited to the mitochondrial (organelle) record is accepted.</p>'+
+  '<table><tr><th>Status</th><th>Meaning</th><th>Usable in the summary track</th></tr>'+
+  '<tr><td>'+pill('direct')+'</td><td>The tool ran on the reference accession. A file named by ToLID is direct when its sequence IDs include every chromosome of the reference accession; a <b>+</b> marks a file that also holds sequences that are not in the reference accession (for example the other haplotype), which must be dropped.</td><td>Yes</td></tr>'+
+  '<tr><td>'+pill('equivalent')+'</td><td>Another accession (usually the RefSeq twin) in which every nuclear sequence of the reference assembly is the same record. Organelle records may differ. A <b>+</b> marks a run assembly with further sequences that are not in the reference assembly.</td><td>Yes. Sequence IDs may need GenBank/RefSeq renaming.</td></tr>'+
+  '<tr><td>'+pill('near_equivalent')+'</td><td>Another version of the assembly; at least '+D.near_equivalent_pct+'% of reference nuclear bp lies in unchanged sequences, but some nuclear sequence was added or revised.</td><td>No. Coordinates are valid on the unchanged sequences only.</td></tr>'+
+  '<tr><td>'+pill('partial')+'</td><td>Another version; less than '+D.near_equivalent_pct+'% of reference nuclear bp lies in unchanged sequences.</td><td>No</td></tr>'+
+  '<tr><td>'+pill('incomplete')+'</td><td>File named by ToLID that holds sequences of the reference accession, but not all of its chromosomes. A chromosome without any call cannot be told from a chromosome that was not run; the detail panel gives the share of chromosome bp covered and says whether a missing chromosome is in the file as another accession version.</td><td>No, until checked</td></tr>'+
+  '<tr><td>'+pill('not_comparable')+'</td><td>No nuclear sequence shared with the reference assembly (all sequences revised, or another assembly or individual).</td><td>No. A re-run or a lift-over is needed.</td></tr>'+
+  '<tr><td>'+pill('absent')+'</td><td>No file matching the product pattern for this assembly.</td><td></td></tr></table>'+
+  '<p>Libraries carry no coordinates. A library built on another version of the same assembly remains usable on the reference assembly; the status then only records which version it came from.</p>'+
+  '<h2>How two assembly versions are compared</h2><p>The NCBI Datasets sequence reports of the reference accession and of the run accession are compared record by record. INSDC assigns a new accession.version whenever a sequence changes, so records with the same accession.version and length are taken as the same sequence. The comparison reports sequences that are unchanged, revised (same accession, new version), present only in the reference assembly, or present only in the run assembly, with their total length. Sequence content is not downloaded. Only records with the same accession.version count as unchanged. A sequence found only in the reference assembly that has a same-length counterpart under another accession in the run assembly is reported separately: it may be the same sequence under a new accession (a new WGS version, or a RefSeq record that NCBI does not link to its GenBank copy), but the accessions cannot confirm it and its name in the file differs. For suppressed or replaced assemblies without sequence records in NCBI Datasets, the assembly report of the NCBI genomes FTP site is used.</p>'+
+  '<h2>File content check</h2><p>For each genome annotation file named by accession, the first 64 kb (and the last 64 kb of uncompressed files) are read, and the sequence IDs found there are looked up in the sequence records of the reference accession and of its RefSeq twin. This is a spot check of a few sequences, not of the whole file. A black frame in the grid marks a file whose IDs contradict its status. Files named by ToLID are read in full: every sequence ID is compared with the reference accession, and IDs that are not in it are assigned to an assembly with the NCBI sequence-to-assembly lookup (three IDs per file).</p>'+
+  '<h2>Limits</h2><ul><li>A deposit is detected from its file name. A truncated or empty file still counts as deposited.</li><li>Tool versions come from the directory names; the version written in a file header is shown where the file states one.</li><li>The page shows the state at the snapshot time given at the top.</li></ul></div>';
+}
+
+/* ---------- plumbing ---------- */
+function show(t){$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('main section').forEach(s=>s.classList.toggle('on',s.id===t));history.replaceState(null,'','#'+t+(refMode==='most_used'?';most_used':''))}
+function downloadTsv(){
+  const cols=['reference','assembly_id','lineage','scientific_name','english_name','freeze_table_accession','reference_accession','product','tool','kind','status','usable_in_summary_track','run_on','relation','assembly_difference','pct_reference_nuclear_bp_unchanged','content_check','last_modified','url'];
+  const out=[cols.join('\t')];
+  for(const s of S)for(const p of P){const rs=s.cells[p.product_id]||[];const base=[refMode,s.id,s.lineage,s.sci,s.name,s.table.acc,s.acc,p.product_id,p.tool,p.kind];
+    if(!rs.length){out.push(base.concat(['absent','no','','','','','','','']).join('\t'));continue;}
+    for(const r of rs){const c=r.cmp||{};out.push(base.concat([r.verdict,USABLE.includes(r.verdict)?'yes':'no',r.run_acc||r.run_id,r.relation,c.class||'',c.pct_nuclear_bp_same==null?'':c.pct_nuclear_bp_same,r.content||'',r.mtime,D.bucket+r.key]).join('\t'));}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([out.join('\n')+'\n'],{type:'text/tab-separated-values'}));a.download='vgp_repeat_deposition_status_'+refMode+'_'+day(D.generated)+'.tsv';document.body.appendChild(a);a.click();a.remove();
+}
+function init(){
+  $('#meta').innerHTML='Snapshot of <a href="'+esc(D.bucket+'?list-type=2&prefix='+D.root+'&delimiter=/')+'">GenomeArk</a> taken '+esc(D.generated.replace('T',' ').replace('Z',' UTC'))+' \u00B7 '+D.n_keys+' objects under <code>'+esc(D.root)+'</code> \u00B7 '+S.length+' freeze assemblies \u00B7 assembly records from NCBI Datasets'+(location.protocol.startsWith('http')&&location.origin!==new URL(D.bucket).origin?' \u00B7 tables: <a href="deposition_status.tsv">deposition status</a>, <a href="version_mismatches.tsv">version mismatches</a>, <a href="reference_versions.tsv">reference versions</a>':'');
+  $('#fl').innerHTML='<option value="">All lineages</option>'+[...new Set(S.map(s=>s.lineage))].sort().map(l=>'<option>'+esc(l)+'</option>').join('');
+  $('#legend2').innerHTML=legend()+'<span><i class="sw" style="background:#fff;outline:2px solid #111"></i>sequence IDs in the file contradict the status</span><span><b>+</b> file also holds sequences of another assembly</span><span><span class="flag">\u25B2</span> reference accession superseded at NCBI</span><span><span class="flag">\u21C4</span> most tools ran on another version</span><span><span class="flag">\u2260</span> reference differs from the freeze table</span>';
+  $$('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+  $('#q').oninput=renderGrid;$('#fl').onchange=renderGrid;$('#ff').onchange=renderGrid;
+  $$('.tier').forEach(e=>e.onchange=()=>{st.tiers[e.value]=e.checked;renderGrid()});
+  $('#dl').onclick=downloadTsv;
+  document.addEventListener('click',e=>{
+    const c=e.target.closest('td.c');if(c&&!c.classList.contains('absent')){openDrawer(+c.dataset.s,c.dataset.p);return;}
+    const a=e.target.closest('a.sp');if(a){e.preventDefault();openDrawer(+a.dataset.s,null);return;}
+    const th=e.target.closest('#grid th.s');if(th){const k=th.dataset.k;st.dir=st.sort===k?-st.dir:1;st.sort=k;renderGrid();}
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#drawer').classList.remove('on')});
+  $$('input[name=ref]').forEach(e=>e.onchange=()=>{applyRef(e.value);history.replaceState(null,'','#'+($('nav button.on').dataset.t)+(refMode==='most_used'?';most_used':''))});
+  renderMethods();
+  const hs=location.hash.slice(1).split(';');
+  applyRef(hs[1]==='most_used'?'most_used':'freeze_table');
+  if(hs[0]&&document.getElementById(hs[0]))show(hs[0]);
+}
+init();
+</script>
+</body>
+</html>
