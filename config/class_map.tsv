@@ -66,6 +66,7 @@ LINE/Dong-R4*	*	repeat:TE:ClassI:LINE:R2		yes	medium	Dong/R4, R2-group.
 LINE/I*	*	repeat:TE:ClassI:LINE:I		yes	high	
 LINE/Tx1*	*	repeat:TE:ClassI:LINE:Jockey		yes	low	Tx1, Jockey-group. Review.
 LINE/Proto*	*	repeat:TE:ClassI:LINE		yes	low	Proto1/Proto2; order only.
+LINE/Tad1*	*	repeat:TE:ClassI:LINE:I		yes	medium	Tad1 (Neurospora Tad) is I-group in Wicker. Added 2026-08 from the mini set (1 hit); rule added for vocabulary completeness, not because the count matters.
 LINE/Penelope*	*	repeat:TE:ClassI:PLE		yes	medium	RepeatMasker files Penelope under LINE; Wicker gives PLE its own order. Canonical path follows Wicker.
 PLE*	*	repeat:TE:ClassI:PLE		yes	high	
 Penelope*	*	repeat:TE:ClassI:PLE		yes	high	
@@ -78,6 +79,8 @@ SINE/7SL*	*	repeat:TE:ClassI:SINE:7SL		yes	high
 SINE/Alu*	*	repeat:TE:ClassI:SINE:7SL		yes	high	Alu is 7SL-derived. Primate-specific; present for library completeness.
 SINE/MIR*	*	repeat:TE:ClassI:SINE:tRNA		yes	high	MIR is tRNA-derived; ancient and widespread in vertebrates.
 SINE/Deu*	*	repeat:TE:ClassI:SINE		yes	medium	Deuterostome SINEs, mixed origin; order only.
+SINE/B4*	*	repeat:TE:ClassI:SINE:tRNA		yes	medium	B4 is a tRNA-derived rodent SINE (B4/RSINE, a tRNA-head/B1 chimaera). tRNA head is the classifying feature. Added 2026-08 from the 14-assembly mini set (3517 hits, mostly Mus musculus).
+SINE/U*	*	repeat:TE:ClassI:SINE		yes	low	RM's U/U-L1 SINE bucket -- the head is not resolved to a known small-RNA origin in the RM library, so order only, no superfamily asserted. Added 2026-08 from the mini set (156 hits).
 SINE/Unknown	*	repeat:TE:ClassI:SINE		yes	high	
 Retroposon*	*	repeat:TE:ClassI		yes	low	RM's Retroposon bucket (SVA etc.) is heterogeneous; class only, no order asserted.
 # ---------------------------------------------------------------- Class II, TIR
@@ -103,6 +106,7 @@ DNA/Ginger*	*	repeat:TE:ClassII:TIR:Ginger		yes	medium
 DNA/Sola*	*	repeat:TE:ClassII:TIR:Sola		yes	medium	
 DNA/Novosib*	*	repeat:TE:ClassII:TIR		yes	low	Order only.
 DNA/Dada*	*	repeat:TE:ClassII:TIR		yes	low	Order only.
+DNA/Zator*	*	repeat:TE:ClassII:TIR		yes	low	Zator; TIR order only pending a settled superfamily assignment, same treatment as Zisupton/Novosib/Dada. Added 2026-08 from the mini set (1123 hits).
 DNA/Crypton*	*	repeat:TE:ClassII:Crypton		yes	high	Crypton is its own order (subclass 1) in Wicker, not TIR.
 Crypton*	*	repeat:TE:ClassII:Crypton		yes	high	
 DNA/Unknown	*	repeat:TE:ClassII		yes	high	
