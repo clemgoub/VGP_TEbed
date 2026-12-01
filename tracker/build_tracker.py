@@ -1,0 +1,868 @@
+#!/usr/bin/env python3
+"""Build the VGP repeat-annotation deposition tracker (snapshot tables + single-file page).
+
+Standard library only. Sources, all public and anonymous:
+  - GenomeArk S3 listing   https://genomeark.s3.amazonaws.com/?list-type=2&prefix=downstream_analyses/repeats/
+  - VGP freeze list        CSV stored next to the RepeatModeler-v2.0.8 products on GenomeArk
+  - NCBI Datasets v2       dataset_report, revision_history, sequence_reports, sequence_assemblies
+  - NCBI genomes FTP       *_assembly_report.txt, when Datasets returns no sequence records
+
+Usage:  python build_tracker.py --out out --cache cache [--previous out/snapshot_listing.tsv]
+"""
+import argparse, csv, datetime as dt, io, json, os, re, sys, threading, time, zlib
+import urllib.error, urllib.parse, urllib.request
+import xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+BUCKET = 'https://genomeark.s3.amazonaws.com/'
+ROOT = 'downstream_analyses/repeats/'
+FREEZE_KEY = ROOT + 'systematic_annotations/RepeatModeler-v2.0.8/VGP_freeze1.3_04-20-26.csv'
+NCBI = 'https://api.ncbi.nlm.nih.gov/datasets/v2/genome/'
+NCBI_FTP = 'https://ftp.ncbi.nlm.nih.gov/genomes/all/'
+S3NS = '{http://s3.amazonaws.com/doc/2006-03-01/}'
+ACC_RE = re.compile(r'^(GC[AF])_(\d{9})\.(\d+)$')
+REFSEQ_RE = re.compile(r'^N[A-Z]_\d+\.\d+$')
+INSDC_RE = re.compile(r'^[A-Z]{1,6}_?\d+\.\d+$')
+ORGANELLE = ('Mitochondrion', 'Chloroplast', 'Apicoplast', 'Plastid', 'Kinetoplast')
+NEAR_EQUIVALENT_PCT = 99.0      # >= this % of freeze nuclear bp in unchanged sequences -> 'near_equivalent'
+HEAD_BYTES = 65536
+RANK = {'direct': 0, 'equivalent': 1, 'near_equivalent': 2, 'partial': 3, 'incomplete': 4, 'unverified': 5, 'unknown': 6, 'not_comparable': 7}
+USABLE = ('direct', 'equivalent')      # can be compiled into the summary track across the whole freeze assembly
+
+
+# ----------------------------------------------------------------- http
+def http_get(url, headers=None, tries=4, timeout=120):
+    err = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=headers or {})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            err = e
+            if e.code in (400, 404, 416):
+                raise
+        except Exception as e:           # noqa
+            err = e
+        time.sleep(1.5 * (i + 1))
+    raise err
+
+
+class RateLimiter:
+    def __init__(self, per_sec):
+        self.gap, self.lock, self.next = 1.0 / per_sec, threading.Lock(), 0.0
+
+    def wait(self):
+        with self.lock:
+            now = time.time()
+            t = max(now, self.next)
+            self.next = t + self.gap
+        if t > now:
+            time.sleep(t - now)
+
+
+NCBI_RATE = RateLimiter(4)
+
+
+def pmap(fn, items, workers=4, label=''):
+    items = list(items)
+    res, done, t0 = {}, 0, time.time()
+    with ThreadPoolExecutor(workers) as ex:
+        for k, v in zip(items, ex.map(fn, items)):
+            res[k] = v
+            done += 1
+            if label and done % 200 == 0:
+                print('  %s %d/%d (%.0fs)' % (label, done, len(items), time.time() - t0), file=sys.stderr, flush=True)
+    return res
+
+
+# ----------------------------------------------------------------- GenomeArk
+def s3_list(prefix):
+    out, token = [], None
+    while True:
+        q = {'list-type': '2', 'prefix': prefix, 'max-keys': '1000'}
+        if token:
+            q['continuation-token'] = token
+        root = ET.fromstring(http_get(BUCKET + '?' + urllib.parse.urlencode(q)))
+        for c in root.findall(S3NS + 'Contents'):
+            out.append({'key': c.find(S3NS + 'Key').text, 'size': int(c.find(S3NS + 'Size').text),
+                        'mtime': c.find(S3NS + 'LastModified').text, 'etag': c.find(S3NS + 'ETag').text.strip('"')})
+        if root.find(S3NS + 'IsTruncated').text != 'true':
+            return out
+        token = root.find(S3NS + 'NextContinuationToken').text
+
+
+def read_freeze():
+    txt = http_get(BUCKET + FREEZE_KEY).decode('utf-8-sig')
+    rows = []
+    for r in csv.DictReader(io.StringIO(txt)):
+        r = {k.strip(): (v or '').strip() for k, v in r.items()}
+        rows.append({'id': r['Assembly_ID'], 'lineage': r['Lineage'], 'superorder': r['Superorder'],
+                     'sci': r['Scientific_Name'], 'name': r['English_Name'], 'taxid': r['NCBI_taxon_ID'],
+                     'acc': r['Accession']})
+    return rows
+
+
+def load_products(path):
+    with open(path) as f:
+        prods = list(csv.DictReader(f, delimiter='\t'))
+    for p in prods:
+        p['re'] = re.compile(p['regex'])
+    return prods
+
+
+def classify_keys(listing, products):
+    """-> deposits[(product_id, run_id)] = [objects]; run_id is the accession or ToLID in the file name."""
+    dep = defaultdict(list)
+    for o in listing:
+        rel = o['key'][len(ROOT):]
+        for p in products:
+            m = p['re'].match(rel)
+            if m:
+                dep[(p['product_id'], m.group(p['id_type']))].append(o)
+                break
+    return dep
+
+
+# ----------------------------------------------------------------- NCBI (cached)
+class Ncbi:
+    def __init__(self, cache):
+        self.cache = cache
+        for d in ('report', 'revisions', 'seqs'):
+            os.makedirs(os.path.join(cache, d), exist_ok=True)
+        self.s2a_path = os.path.join(cache, 'seq2asm.json')
+        self.s2a = json.load(open(self.s2a_path)) if os.path.exists(self.s2a_path) else {}
+        self.lock = threading.Lock()
+
+    def _path(self, kind, acc):
+        return os.path.join(self.cache, kind, acc + '.json')
+
+    def _cached(self, kind, acc, max_age_days=None):
+        p = self._path(kind, acc)
+        if os.path.exists(p) and (max_age_days is None or time.time() - os.path.getmtime(p) < max_age_days * 86400):
+            with open(p) as f:
+                return json.load(f)
+        return None
+
+    def _store(self, kind, acc, obj):
+        tmp = self._path(kind, acc) + '.tmp%d' % threading.get_ident()
+        with open(tmp, 'w') as f:
+            json.dump(obj, f)
+        os.replace(tmp, self._path(kind, acc))
+        return obj
+
+    def _json(self, url):
+        NCBI_RATE.wait()
+        try:
+            return json.loads(http_get(url))
+        except urllib.error.HTTPError as e:
+            return {'_error': e.code}
+
+    def report(self, acc):
+        """Assembly record (status, GenBank/RefSeq pairing, size). Refreshed weekly because status and pairing change."""
+        c = self._cached('report', acc, 7)
+        if c is not None:
+            return c
+        j = self._json(NCBI + 'accession/' + acc + '/dataset_report?filters.assembly_version=all_assemblies')
+        rep = next((r for r in j.get('reports', []) if r.get('accession') == acc), None)
+        if rep is None:
+            return self._store('report', acc, {'accession': acc, 'found': False})
+        ai, st, org = rep.get('assembly_info', {}), rep.get('assembly_stats', {}), rep.get('organism', {})
+        pa = ai.get('paired_assembly', {}) or {}
+        return self._store('report', acc, {
+            'accession': acc, 'found': True, 'current_accession': rep.get('current_accession'),
+            'paired': rep.get('paired_accession') or pa.get('accession'), 'pair_status': pa.get('status'),
+            'pair_differences': pa.get('differences'),
+            'asm_name': ai.get('assembly_name'), 'status': ai.get('assembly_status'), 'level': ai.get('assembly_level'),
+            'release': ai.get('release_date'), 'taxid': str(org.get('tax_id', '')), 'organism': org.get('organism_name'),
+            'length': int(st.get('total_sequence_length', 0) or 0)})
+
+    def revisions(self, acc):
+        c = self._cached('revisions', acc, 7)
+        if c is not None:
+            return c
+        j = self._json(NCBI + 'accession/' + acc + '/revision_history')
+        revs = [{'gca': r.get('genbank_accession'), 'gcf': r.get('refseq_accession'), 'name': r.get('assembly_name'),
+                 'release': r.get('release_date')} for r in j.get('assembly_revisions', [])]
+        return self._store('revisions', acc, revs)
+
+    def seqs(self, acc):
+        """Sequence records of an assembly: [genbank_acc, refseq_acc, length, role, molecule_type, chr_name].
+
+        Immutable for an accession.version, so cached without expiry. Datasets returns no records for some
+        suppressed or replaced assemblies; the assembly_report.txt of the NCBI genomes FTP is read then.
+        """
+        c = self._cached('seqs', acc)
+        if not c:
+            c = self._seqs_api(acc) or self._seqs_ftp(acc)
+            if not c:
+                return []
+            self._store('seqs', acc, c)
+        return [[r[0], r[1] if r[1] and REFSEQ_RE.match(r[1]) else None] + r[2:] for r in c]
+
+    def _seqs_api(self, acc):
+        out, token = [], None
+        while True:
+            url = NCBI + 'accession/' + acc + '/sequence_reports?page_size=1000' + ('&page_token=' + urllib.parse.quote(token) if token else '')
+            j = self._json(url)
+            if '_error' in j:
+                return []
+            for r in j.get('reports', []):
+                out.append([r.get('genbank_accession'), r.get('refseq_accession'), int(r.get('length', 0) or 0),
+                            r.get('role'), r.get('assigned_molecule_location_type'), r.get('chr_name')])
+            token = j.get('next_page_token')
+            if not token:
+                return out
+
+    def _seqs_ftp(self, acc):
+        m = ACC_RE.match(acc)
+        d = m.group(2)
+        base = NCBI_FTP + '%s/%s/%s/%s/' % (m.group(1), d[:3], d[3:6], d[6:9])
+        try:
+            NCBI_RATE.wait()
+            dirs = re.findall(r'href="(%s_[^"/]+)/"' % re.escape(acc), http_get(base).decode())
+            if not dirs:
+                return []
+            NCBI_RATE.wait()
+            txt = http_get(base + dirs[0] + '/' + dirs[0] + '_assembly_report.txt').decode('utf-8', 'replace')
+        except Exception:                # noqa
+            return []
+        out = []
+        for ln in txt.split('\n'):
+            f = ln.rstrip('\r').split('\t')
+            if ln.startswith('#') or len(f) < 9:
+                continue
+            na = lambda x: None if x in ('na', '') else x       # noqa
+            out.append([na(f[4]), na(f[6]), int(f[8]) if f[8].isdigit() else 0, f[1], f[3], f[2]])
+        return out
+
+    def seq_assemblies(self, seq_acc):
+        """Assembly accessions that contain a sequence accession.version."""
+        with self.lock:
+            if seq_acc in self.s2a:
+                return self.s2a[seq_acc]
+        j = self._json(NCBI + 'sequence_accession/' + urllib.parse.quote(seq_acc) + '/sequence_assemblies')
+        accs = j.get('accessions', []) if '_error' not in j else []
+        with self.lock:
+            self.s2a[seq_acc] = accs
+        return accs
+
+    def save(self):
+        with self.lock, open(self.s2a_path, 'w') as f:
+            json.dump(self.s2a, f)
+
+
+# ----------------------------------------------------------------- assembly comparison
+def seq_index(seqs):
+    """key -> (length, is_organelle). The key is the GenBank accession.version, or the RefSeq one for RefSeq-only records."""
+    return {(gb or rs): (ln, (mol in ORGANELLE) or chrom == 'MT') for gb, rs, ln, role, mol, chrom in seqs}
+
+
+def compare_assemblies(fseqs, rseqs):
+    """Compare the freeze assembly (fseqs) with the assembly a tool ran on (rseqs), record by record.
+
+    INSDC assigns a new accession.version whenever a sequence changes, so two records with the same
+    accession.version and length are the same sequence and share coordinates. Only those count as unchanged.
+    Sequences that differ are also matched by exact length to a sequence under another accession in the run
+    assembly (same_length_*): such pairs may be the same sequence re-accessioned, which is reported, not assumed.
+    """
+    F, R = seq_index(fseqs), seq_index(rseqs)
+    f_bp = sum(v[0] for v in F.values())
+    f_nuc_bp = sum(v[0] for v in F.values() if not v[1])
+    same = {k for k in F if k in R and R[k][0] == F[k][0]}
+    same_bp = sum(F[k][0] for k in same)
+    same_nuc_bp = sum(F[k][0] for k in same if not F[k][1])
+    rroots = {k.split('.')[0] for k in R}
+    froots = {k.split('.')[0] for k in F}
+    f_only = [k for k in F if k not in same]
+    r_only = [k for k in R if k not in F]
+    revised = [k for k in f_only if k.split('.')[0] in rroots]          # same accession, other version
+    added = [k for k in f_only if k.split('.')[0] not in rroots]        # in freeze, not in run assembly
+    dropped = [k for k in r_only if k.split('.')[0] not in froots]      # in run assembly, not in freeze
+    pool = Counter(R[k][0] for k in dropped if not R[k][1])
+    same_len = []
+    for k in added:
+        if not F[k][1] and pool[F[k][0]] > 0:
+            pool[F[k][0]] -= 1
+            same_len.append(k)
+    same_len_bp = sum(F[k][0] for k in same_len)
+    if not f_only and not r_only:
+        cls = 'identical'
+    elif not same_nuc_bp:
+        cls = 'no_shared_sequences'
+    elif all(F[k][1] for k in f_only) and all(R[k][1] for k in r_only):
+        cls = 'organelle_only'
+    elif all(F[k][1] for k in f_only):
+        cls = 'freeze_subset'                    # every nuclear freeze sequence unchanged; the run assembly has more
+    elif revised:
+        cls = 'sequences_revised'
+    else:
+        cls = 'sequence_set_changed'
+    pct = lambda x, tot: round(100.0 * x / tot, 4) if tot else None      # noqa
+    return {'class': cls, 'freeze_bp': f_bp, 'freeze_nseq': len(F), 'run_nseq': len(R),
+            'same_nseq': len(same), 'same_bp': same_bp,
+            'pct_bp_same': pct(same_bp, f_bp), 'pct_nuclear_bp_same': pct(same_nuc_bp, f_nuc_bp),
+            'same_length_nseq': len(same_len), 'same_length_bp': same_len_bp, 'pct_nuclear_bp_same_length': pct(same_len_bp, f_nuc_bp),
+            'revised_nseq': len(revised), 'revised_bp': sum(F[k][0] for k in revised),
+            'added_nseq': len(added), 'added_bp': sum(F[k][0] for k in added),
+            'dropped_nseq': len(dropped), 'dropped_bp': sum(R[k][0] for k in dropped),
+            'revised_examples': revised[:5], 'added_examples': added[:5], 'dropped_examples': dropped[:5]}
+
+
+def verdict(relation, cmp_, kind):
+    """Comparability of a deposit with the freeze assembly -> (code, sentence)."""
+    if relation == 'exact':
+        return 'direct', 'Run on the reference accession.'
+    if cmp_ is None:
+        return 'unknown', 'The two assemblies could not be compared (no NCBI sequence records).'
+    c, pct = cmp_['class'], cmp_['pct_nuclear_bp_same']
+    if c in ('identical', 'organelle_only', 'freeze_subset'):
+        code = 'equivalent'
+        txt = {'identical': 'Same sequences as the reference assembly',
+               'organelle_only': 'Same nuclear sequences as the reference assembly; only organelle records differ',
+               'freeze_subset': 'Every nuclear sequence of the reference assembly is unchanged; the run assembly holds %d further sequence(s) that must be dropped' % cmp_['dropped_nseq']}[c] + \
+              '. Coordinates are valid; sequence IDs may need GenBank/RefSeq renaming.'
+    elif c == 'no_shared_sequences':
+        code, txt = 'not_comparable', 'No nuclear sequence is shared with the reference assembly: coordinates do not transfer.'
+    else:
+        code = 'near_equivalent' if pct is not None and pct >= NEAR_EQUIVALENT_PCT else 'partial'
+        txt = '%.2f%% of reference nuclear bp lies in unchanged sequences; %d revised, %d only in the reference assembly, %d only in the run assembly.' % (
+            pct, cmp_['revised_nseq'], cmp_['added_nseq'], cmp_['dropped_nseq'])
+    if cmp_.get('same_length_nseq'):
+        txt += ' %d of the sequences found only in the reference assembly (%.2f%% of nuclear bp) have a same-length counterpart under another accession in the run assembly: possibly the same sequences re-accessioned, which accessions alone cannot confirm.' % (
+            cmp_['same_length_nseq'], cmp_['pct_nuclear_bp_same_length'])
+    if kind == 'library' and code in ('near_equivalent', 'partial'):
+        txt += ' A library carries no coordinates and remains usable on the reference assembly.'
+    if kind == 'library' and code == 'not_comparable':
+        txt = 'Library built from sequences that are not in the reference assembly; usable for masking, not a product of the reference assembly.'
+    return code, txt
+
+
+# ----------------------------------------------------------------- file content
+def _row_id(ln, is_out):
+    if is_out:                                   # RepeatMasker .out: 15 whitespace-separated fields, score first
+        f = ln.split()
+        return f[4] if len(f) >= 11 and f[0].isdigit() else None
+    f = ln.split('\t', 3)
+    return f[0] if len(f) >= 3 else None
+
+
+def sniff(key, size, mode='sample'):
+    """Sequence IDs of an annotation file.
+
+    mode 'sample': first 64 kb, plus the last 64 kb of an uncompressed file (a spot check).
+    mode 'full'  : the whole file is streamed and every distinct ID is returned.
+    """
+    name = key.rsplit('/', 1)[-1]
+    is_out, gz, url = '.out' in name, key.endswith('.gz'), BUCKET + urllib.parse.quote(key)
+    ids, notes = {}, {}
+
+    def feed(lines):
+        for ln in lines:
+            if not ln.strip():
+                continue
+            if ln.startswith('#'):
+                m = re.search(r'annotated by EDTA v(\S+)', ln)
+                if m:
+                    notes['header_version'] = 'EDTA ' + m.group(1)
+                continue
+            sid = _row_id(ln, is_out)
+            if sid:
+                ids.setdefault(sid, 1)
+    try:
+        if mode == 'full':
+            dec = zlib.decompressobj(31) if gz else None
+            with urllib.request.urlopen(urllib.request.Request(url), timeout=600) as r:
+                tail = ''
+                while True:
+                    buf = r.read(1 << 20)
+                    if not buf:
+                        break
+                    lines = (tail + (dec.decompress(buf) if dec else buf).decode('utf-8', 'replace')).split('\n')
+                    tail = lines.pop()
+                    feed(lines)
+                feed([tail])
+            return {'ids': list(ids), 'full': True, **notes}
+        raw = http_get(url, headers={'Range': 'bytes=0-%d' % (HEAD_BYTES - 1)})
+        if gz:
+            raw = zlib.decompressobj(31).decompress(raw)
+        feed(raw.decode('utf-8', 'replace').split('\n')[:-1])
+        if not gz and size > 2 * HEAD_BYTES:
+            raw = http_get(url, headers={'Range': 'bytes=%d-%d' % (size - HEAD_BYTES, size - 1)})
+            feed(raw.decode('utf-8', 'replace').split('\n')[1:])
+    except Exception as e:                # noqa
+        return {'error': str(e)[:80]}
+    return {'ids': list(ids)[:40], 'full': False, **notes}
+
+
+def id_map(fseqs, tseqs):
+    """Sequence ID -> GenBank accession of the freeze record it names (the accession itself or a linked RefSeq
+    accession), or '' for a RefSeq-only record of the twin."""
+    m, fgb = {}, {r[0] for r in fseqs if r[0]}
+    for r in fseqs:
+        for a in r[:2]:
+            if a:
+                m[a] = r[0] or r[1]
+    for r in tseqs or []:
+        if r[1]:
+            m.setdefault(r[1], r[0] if r[0] in fgb else '')
+    return m
+
+
+def check_ids(ids, m):
+    if not ids:
+        return 'no_ids'
+    if not any(INSDC_RE.match(i) for i in ids):
+        return 'renamed_ids'
+    st = [m.get(i) for i in ids]
+    if all(st):
+        return 'ids_in_freeze'
+    if all(x is not None for x in st):
+        return 'ids_in_twin'
+    return 'ids_partly_in_freeze' if any(st) else 'ids_not_in_freeze'
+
+
+def id_style(ids):
+    if not ids:
+        return ''
+    n_rs = sum(1 for i in ids if REFSEQ_RE.match(i))
+    n_in = sum(1 for i in ids if INSDC_RE.match(i))
+    return 'RefSeq' if n_rs > len(ids) / 2 else 'GenBank' if n_in > len(ids) / 2 else 'other'
+
+
+# ----------------------------------------------------------------- build
+def build(out, cache, products_path, previous=None, content_check=True, log=print):
+    today = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    products = load_products(products_path)
+    P = {p['product_id']: p for p in products}
+    log('listing GenomeArk ...')
+    listing = s3_list(ROOT)
+    freeze = read_freeze()
+    deposits = classify_keys(listing, products)
+    log('  %d objects, %d deposits, %d freeze assemblies' % (len(listing), len(deposits), len(freeze)))
+    ncbi = Ncbi(cache)
+
+    # --- NCBI records of the freeze assemblies
+    facc = [s['acc'] for s in freeze]
+    log('NCBI assembly records and revision histories of the freeze accessions ...')
+    reports = pmap(ncbi.report, facc, label='report')
+    revs = pmap(ncbi.revisions, facc, label='revisions')
+    acc2sp, tax2sp, id2sp = {}, defaultdict(list), {}
+    for i, s in enumerate(freeze):
+        s['ncbi'], s['revisions'] = reports[s['acc']], revs[s['acc']]
+        acc2sp[s['acc']] = i
+        if s['ncbi'].get('paired'):
+            acc2sp.setdefault(s['ncbi']['paired'], i)
+        for r in s['revisions']:
+            for a in (r['gca'], r['gcf']):
+                if a:
+                    acc2sp.setdefault(a, i)
+        tax2sp[s['taxid']].append(i)
+        gca = [r for r in s['revisions'] if r['gca']]
+        s['latest_gca'] = max(gca, key=lambda r: int(r['gca'].split('.')[1]))['gca'] if gca else None
+        s['freeze_is_latest'] = (s['latest_gca'] == s['acc']) if s['latest_gca'] else None
+    for i, s in enumerate(freeze):                # ToLID keys: exact, case-insensitive, without '.N', NCBI assembly name
+        id2sp[s['id']] = i
+    for i, s in enumerate(freeze):
+        for k in (s['id'].lower(), re.sub(r'\.\d+$', '', s['id']).lower(),
+                  re.split(r'[._ ]', s['ncbi'].get('asm_name') or s['id'])[0].lower()):
+            id2sp.setdefault(k, i)
+
+    def species_of_report(rep):
+        cand = tax2sp.get(rep.get('taxid') or '-', [])
+        if len(cand) == 1:
+            return cand[0]
+        org = (rep.get('organism') or '').lower()
+        for depth in (3, 2):                      # full name, then binomial
+            key = ' '.join(org.split()[:depth])
+            cand = [j for j, s in enumerate(freeze) if key and ' '.join(s['sci'].lower().split()[:depth]) == key]
+            if len(cand) == 1:
+                return cand[0]
+        return None
+
+    tref = [{'acc': s['acc'], 'paired': s['ncbi'].get('paired')} for s in freeze]      # reference 1: the freeze table
+
+    def relation_of(i, acc, ref):
+        return 'exact' if acc == ref['acc'] else 'twin' if acc == ref['paired'] else \
+               'other_version' if acc2sp.get(acc) == i else 'other_assembly'
+
+    # --- resolve every deposit to a freeze assembly
+    run_accs = sorted({rid for (pid, rid) in deposits if P[pid]['id_type'] == 'acc'})
+    unknown = [a for a in run_accs if a not in acc2sp]
+    log('NCBI assembly records of %d run accessions outside the freeze revision histories ...' % len(unknown))
+    urep = pmap(ncbi.report, unknown)
+    resolved = {}                               # (pid, rid) -> (species index or None, relation, run accession or None)
+    for (pid, rid) in deposits:
+        if P[pid]['id_type'] == 'acc':
+            i = acc2sp.get(rid)
+            if i is None:
+                i = species_of_report(urep[rid])
+            resolved[(pid, rid)] = (i, relation_of(i, rid, tref[i]), rid) if i is not None else (None, 'not_in_freeze', rid)
+        else:                                   # named by ToLID: the assembly version is not in the file name
+            i = id2sp.get(rid, id2sp.get(rid.lower(), id2sp.get(re.sub(r'\.\d+$', '', rid).lower())))
+            if i is not None:
+                resolved[(pid, rid)] = (i, 'same_id', None)
+            else:
+                base = re.sub(r'\d+(\.\d+)?$', '', rid).lower()
+                cand = [j for j, s in enumerate(freeze) if re.sub(r'\d+(\.\d+)?$', '', s['id']).lower() == base]
+                resolved[(pid, rid)] = (cand[0], 'other_id', None) if len(cand) == 1 else (None, 'not_in_freeze', None)
+
+    # --- sequence records: freeze assemblies, their twins, every other accession a tool ran on
+    need = set(facc) | {s['ncbi']['paired'] for s in freeze if s['ncbi'].get('paired')} | \
+        {ra for (i, rel, ra) in resolved.values() if i is not None and ra}
+    log('NCBI sequence records of %d accessions ...' % len(need))
+    seqs = pmap(ncbi.seqs, sorted(need), label='seqs')
+    cmp_cache, idmaps = {}, {}
+
+    def get_seqs(acc):
+        return (seqs[acc] if acc in seqs else seqs.setdefault(acc, ncbi.seqs(acc))) if acc else []
+
+    def cmp_pair(f, r):
+        if (f, r) not in cmp_cache:
+            a, b = get_seqs(f), get_seqs(r)
+            cmp_cache[(f, r)] = compare_assemblies(a, b) if a and b else None
+        return cmp_cache[(f, r)]
+
+    def idmap(ref):
+        k = (ref['acc'], ref['paired'])
+        if k not in idmaps:
+            idmaps[k] = id_map(get_seqs(ref['acc']), get_seqs(ref['paired']))
+        return idmaps[k]
+
+    # --- content of the annotation files
+    sniffed = {}
+    if content_check:
+        todo = [(files[0]['key'], files[0]['size'], P[pid]['content']) for (pid, rid), files in deposits.items()
+                if P[pid]['content'] in ('sample', 'full') and resolved[(pid, rid)][0] is not None]
+        sc_path = os.path.join(cache, 'sniff.json')
+        sc = json.load(open(sc_path)) if os.path.exists(sc_path) else {}
+        etag = {o['key']: o['etag'] for o in listing}
+        miss = [t for t in todo if sc.get(t[0], {}).get('etag') != etag[t[0]] or 'error' in sc[t[0]]
+                or sc[t[0]].get('full') != (t[2] == 'full')]
+        log('file content: %d annotation files, %d to read ...' % (len(todo), len(miss)))
+        for (k, _, _), v in pmap(lambda t: sniff(*t), miss, workers=12, label='content').items():
+            sc[k] = dict(v, etag=etag[k])
+        with open(sc_path, 'w') as f:
+            json.dump(sc, f)
+        sniffed = sc
+
+    dep_by_sp, orphans = defaultdict(list), []
+    for (pid, rid), files in sorted(deposits.items()):
+        i, rel, ra = resolved[(pid, rid)]
+        if i is None:
+            f0 = files[0]
+            orphans.append({'run_id': rid, 'run_acc': ra, 'relation': rel, 'key': f0['key'], 'size': f0['size'], 'mtime': f0['mtime'],
+                            'nfiles': len(files), 'product': pid, 'organism': (urep.get(rid) or {}).get('organism')})
+        else:
+            dep_by_sp[i].append((pid, rid, files))
+
+    def tolid_infos(refs):
+        """ToLID-named runs of the assemblies in refs: the assembly is identified from the sequence IDs in the file."""
+        out = {}
+        for i, ref in refs.items():
+            for pid, rid, files in dep_by_sp[i]:
+                p, sn = P[pid], sniffed.get(files[0]['key'])
+                if p['id_type'] != 'tolid' or not sn or not sn.get('ids'):
+                    continue
+                m, ids = idmap(ref), sn['ids']
+                other = [x for x in ids if not m.get(x)]
+                present = {m[x] for x in ids if m.get(x)}
+                chrom = [r for r in get_seqs(ref['acc']) if r[3] == 'assembled-molecule' and not (r[4] in ORGANELLE or r[5] == 'MT')]
+                other_roots = {x.split('.')[0] for x in other}
+                missing = [r for r in chrom if (r[0] or r[1]) not in present]
+                chr_bp = sum(r[2] for r in chrom)
+                info = {'i': i, 'n_ids': len(ids), 'n_ref': len(ids) - len(other), 'n_other': len(other),
+                        'chr_total': len(chrom), 'chr_present': len(chrom) - len(missing),
+                        'chr_bp_pct': round(100.0 * (chr_bp - sum(r[2] for r in missing)) / chr_bp, 2) if chr_bp else None,
+                        # missing chromosomes that are in the file under the same accession with another version
+                        'missing_other_version': sum(1 for r in missing if {a.split('.')[0] for a in r[:2] if a} & other_roots),
+                        'other_acc': [], 'probes': []}
+                if other:
+                    info['probes'] = sorted({other[0], other[len(other) // 2], other[-1]})
+                    pref = Counter(re.match(r'[A-Za-z_]*', x).group(0)[:6] for x in other)
+                    info['other_prefix'] = [k for k, _ in pref.most_common(2)]
+                out[(p['tool'], rid)] = info
+        pmap(ncbi.seq_assemblies, sorted({x for v in out.values() for x in v['probes']}), label='lookup')
+        ncbi.save()
+        for info in out.values():
+            votes = Counter(a for x in info['probes'] for a in ncbi.seq_assemblies(x))
+            # an assembly that holds the probes; prefer one of this assembly's own revisions, then GenBank, then the newest
+            info['other_acc'] = sorted(votes, key=lambda a: (-votes[a], acc2sp.get(a) != info['i'], not a.startswith('GCA'), -int(a.split('.')[1]), a))[:4]
+            info['other_desc'] = ', '.join('%s (%s)' % (a, ncbi.report(a).get('asm_name') or 'no name') for a in info['other_acc'][:2]) or \
+                'accession prefix %s; NCBI names no assembly for them' % '/'.join(info.get('other_prefix', []))
+        return out
+
+    def cells_for(i, ref, tol):
+        """Status of every deposit of freeze assembly i against the reference accession ref."""
+        cells = {}
+        for pid, rid, files in dep_by_sp[i]:
+            p, f0, rel0 = P[pid], files[0], resolved[(pid, rid)][1]
+            rec = {'run_id': rid, 'run_acc': None, 'relation': rel0, 'key': f0['key'], 'size': f0['size'], 'mtime': f0['mtime'], 'nfiles': len(files)}
+            sn = sniffed.get(f0['key'])
+            if sn and sn.get('ids') is not None:
+                rec['ids'] = sn['ids'][:3]
+                rec['id_style'] = id_style(sn['ids'])
+                rec['content'] = check_ids(sn['ids'], idmap(ref)) if get_seqs(ref['acc']) else 'no_reference_report'
+                if sn.get('header_version'):
+                    rec['header_version'] = sn['header_version']
+            if p['id_type'] == 'acc':
+                rec['run_acc'], rec['relation'] = rid, relation_of(i, rid, ref)
+                if rec['relation'] != 'exact':
+                    rec['cmp'] = cmp_pair(ref['acc'], rid)
+                    if rec['cmp'] and rec['cmp']['class'] == 'freeze_subset':
+                        rec['extra'] = rec['cmp']['dropped_nseq']
+                rec['verdict'], rec['why'] = verdict(rec['relation'], rec.get('cmp'), p['kind'])
+            else:
+                info = tol.get((p['tool'], rid))
+                pre = 'File named by ToLID. ' + ('' if p['content'] != 'none' else 'Assembly taken from the annotation file of the same run. ')
+                if not info:
+                    rec['verdict'], rec['why'] = ('not_comparable', pre + 'The ToLID differs from the freeze assembly ID.') if rel0 == 'other_id' else \
+                        ('unverified', pre + 'The assembly version cannot be confirmed from the name.')
+                else:
+                    rec['idcount'] = [info['n_ids'], info['n_ref'], info['chr_present'], info['chr_total'], info['chr_bp_pct'], info['missing_other_version']]
+                    if info['n_ref'] > 0:
+                        if info['n_other']:
+                            rec['other_acc'], rec['extra'] = info['other_acc'], info['n_other']
+                        ids_txt = 'All %d sequence IDs in the annotation file are sequences of the reference accession' % info['n_ids'] if not info['n_other'] else \
+                            '%d of %d sequence IDs in the annotation file are sequences of the reference accession; the other %d are not (%s) and must be dropped' % (
+                                info['n_ref'], info['n_ids'], info['n_other'], info['other_desc'])
+                        if info['chr_present'] == info['chr_total']:
+                            rec['verdict'] = 'direct'
+                            rec['why'] = pre + ids_txt + '. All %d chromosomes of the reference accession carry an annotation.' % info['chr_total']
+                        else:
+                            rec['verdict'] = 'incomplete'
+                            rec['why'] = pre + ids_txt + '. Only %d of the %d chromosomes of the reference accession (%.2f%% of chromosome bp) carry an annotation. ' % (
+                                info['chr_present'], info['chr_total'], info['chr_bp_pct']) + (
+                                '%d of the missing chromosomes are in the file under another accession version, so the run used another version of them.' % info['missing_other_version']
+                                if info['missing_other_version'] else 'A chromosome without any call cannot be told from a chromosome that was not run.')
+                    elif info['other_acc']:
+                        ra = info['other_acc'][0]
+                        rec['run_acc'], rec['relation'] = ra, relation_of(i, ra, ref)
+                        rec['cmp'] = cmp_pair(ref['acc'], ra)
+                        v, why = verdict(rec['relation'], rec['cmp'], p['kind'])
+                        rec['verdict'], rec['why'] = v, pre + 'None of the %d sequence IDs in the annotation file is in the reference accession; they belong to %s. ' % (info['n_ids'], info['other_desc']) + why
+                    else:
+                        rec['verdict'], rec['why'] = 'not_comparable', pre + 'None of the %d sequence IDs in the annotation file is in the reference accession (%s): coordinates do not transfer.' % (info['n_ids'], info['other_desc'])
+            cells.setdefault(pid, []).append(rec)
+        for pid in cells:
+            cells[pid].sort(key=lambda r: RANK[r['verdict']])
+        return cells
+
+    def most_used(i, cells):
+        """Reference 2: the assembly version that the largest number of tools ran on (ties: the latest release)."""
+        s = freeze[i]
+        runs, tol_ids = defaultdict(set), {}             # tool -> accessions it ran on ; ToLID tool -> sequence IDs of its file
+        for pid, recs in cells.items():
+            p = P[pid]
+            if p['tier'] == 'legacy':
+                continue
+            for r in recs:
+                if r.get('run_acc'):
+                    runs[p['tool']].add(r['run_acc'])
+                elif p['content'] != 'none' and (sniffed.get(r['key']) or {}).get('ids'):
+                    tol_ids[p['tool']] = sniffed[r['key']]['ids']
+        cand = sorted({s['acc']} | {a for v in runs.values() for a in v})
+        for tool, ids in tol_ids.items():                # a ToLID-named file votes for the candidate(s) that hold most of its sequence IDs
+            cov = {c: sum(1 for x in ids if idmap({'acc': c, 'paired': None}).get(x)) for c in cand}
+            if max(cov.values()):
+                runs[tool] |= {c for c in cand if cov[c] == max(cov.values())}
+        parent = {c: c for c in cand}
+
+        def find(x):
+            while parent[x] != x:
+                x = parent[x]
+            return x
+        for n_, a in enumerate(cand):                    # accessions with the same nuclear sequences are one version
+            for b in cand[n_ + 1:]:
+                c = cmp_pair(a, b)
+                if c and c['class'] in ('identical', 'organelle_only'):
+                    parent[find(b)] = find(a)
+        groups = defaultdict(list)
+        for c in cand:
+            groups[find(c)].append(c)
+        rel = {a: r['release'] or '' for r in s['revisions'] for a in (r['gca'], r['gcf']) if a}
+        date = lambda a: rel[a] if a in rel else (ncbi.report(a).get('release') or '')          # noqa
+        tools = {g: sorted(t for t, accs in runs.items() if accs & set(m)) for g, m in groups.items()}
+        win = max(groups, key=lambda g: (len(tools[g]), max(date(a) for a in groups[g]), s['acc'] in groups[g]))
+        members = groups[win]
+        acc = s['acc'] if s['acc'] in members else sorted(members, key=lambda a: (a.startswith('GCA'), date(a), a))[-1]
+        return acc, tools[win], tools[find(s['acc'])]
+
+    # --- cells against reference 1 (freeze table)
+    log('status of every deposit against the freeze-table accessions ...')
+    tol1 = tolid_infos({i: tref[i] for i in range(len(freeze))})
+    species = []
+    for i, s in enumerate(freeze):
+        rep = s['ncbi']
+        species.append({'id': s['id'], 'lineage': s['lineage'], 'superorder': s['superorder'], 'sci': s['sci'], 'name': s['name'],
+                        'taxid': s['taxid'], 'acc': s['acc'], 'asm_name': rep.get('asm_name'),
+                        'ncbi_status': rep.get('status') if rep.get('found') else 'not_found',
+                        'paired': rep.get('paired'), 'pair_differences': rep.get('pair_differences'),
+                        'length': rep.get('length'), 'level': rep.get('level'), 'release': rep.get('release'),
+                        'latest_gca': s['latest_gca'], 'freeze_is_latest': s['freeze_is_latest'],
+                        'revisions': s['revisions'], 'cells': cells_for(i, tref[i], tol1)})
+
+    # --- reference 2 (most used version) and the cells against it, where it differs from the freeze table
+    log('most used assembly version per freeze assembly ...')
+    aref = {}
+    for i, s in enumerate(freeze):
+        acc, tools_used, tools_table = most_used(i, species[i]['cells'])
+        species[i]['used'] = {'acc': acc, 'tools': tools_used, 'table_tools': tools_table}
+        if acc != s['acc']:
+            aref[i] = {'acc': acc, 'paired': ncbi.report(acc).get('paired')}
+    tol2 = tolid_infos(aref)
+    for i, ref in aref.items():
+        rep, s = ncbi.report(ref['acc']), freeze[i]
+        latest = s['latest_gca']
+        species[i]['alt'] = {'acc': ref['acc'], 'asm_name': rep.get('asm_name'), 'ncbi_status': rep.get('status') if rep.get('found') else 'not_found',
+                             'paired': ref['paired'], 'pair_differences': rep.get('pair_differences'), 'length': rep.get('length'),
+                             'release': rep.get('release'),
+                             'freeze_is_latest': ref['acc'] == latest or any(r['gca'] == latest and r['gcf'] == ref['acc'] for r in s['revisions']) if latest else None,
+                             'cells': cells_for(i, ref, tol2)}
+        c = cmp_pair(s['acc'], ref['acc'])
+        species[i]['alt']['vs_table'] = {'verdict': verdict('other_version', c, 'annotation')[0], 'cmp': c}
+    log('  %d assemblies have a most used version that is not the freeze-table accession' % len(aref))
+
+    # --- changes against the previous snapshot listing
+    changes, prev_label = [], os.path.basename(previous) if previous else None
+    if previous and os.path.exists(previous):
+        with open(previous) as f:
+            lines = f.read().split('\n')
+        if lines and lines[0].startswith('# snapshot '):          # written by an earlier build: its date labels the change log
+            prev_label = lines.pop(0)[len('# snapshot '):].strip()
+        prev = {r['key']: r for r in csv.DictReader(lines, delimiter='\t')}
+        cur = {o['key']: o for o in listing}
+        key2 = {o['key']: k for k, files in classify_keys([{'key': x} for x in prev], products).items() for o in files}
+        key2.update({o['key']: k for k, files in deposits.items() for o in files})
+        for k in sorted(set(cur) | set(prev)):
+            if k not in key2:
+                continue
+            if k not in prev:
+                ev = 'added'
+            elif k not in cur:
+                ev = 'removed'
+            elif (prev[k].get('etag') and prev[k]['etag'] != cur[k]['etag']) or (not prev[k].get('etag') and prev[k].get('mtime') != cur[k]['mtime']):
+                ev = 'modified'
+            else:
+                continue
+            changes.append({'event': ev, 'product': key2[k][0], 'run_id': key2[k][1], 'key': k, 'mtime': (cur.get(k) or prev[k]).get('mtime', '')})
+
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, 'snapshot_listing.tsv'), 'w') as f:
+        f.write('# snapshot %s\n' % today)
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['key', 'size', 'mtime', 'etag'])
+        for o in listing:
+            w.writerow([o['key'], o['size'], o['mtime'], o['etag']])
+    return {'generated': today, 'freeze_file': FREEZE_KEY, 'bucket': BUCKET, 'root': ROOT, 'n_keys': len(listing),
+            'near_equivalent_pct': NEAR_EQUIVALENT_PCT, 'references': ['freeze_table', 'most_used'],
+            'products': [{k: p[k] for k in ('product_id', 'short', 'tool', 'tool_label', 'version', 'kind', 'tier', 'id_type', 'content')} for p in products],
+            'species': species, 'orphans': orphans, 'changes': changes,
+            'previous': prev_label}
+
+
+def view(s, reference):
+    """Species record as seen with one of the two references ('freeze_table' or 'most_used')."""
+    return dict(s, **s['alt']) if reference == 'most_used' and s.get('alt') else s
+
+
+def mismatch_rows(data, reference='freeze_table'):
+    """One row per freeze assembly and accession, other than the reference, that a current product was run on."""
+    P = {p['product_id']: p for p in data['products']}
+    pairs = {}
+    for s0 in data['species']:
+        s = view(s0, reference)
+        for pid, recs in s['cells'].items():
+            for r in recs:
+                if P[pid]['tier'] == 'legacy' or r['relation'] == 'exact':
+                    continue
+                if r['relation'] in ('same_id', 'other_id') and (r['verdict'] == 'direct' or (r['verdict'] == 'incomplete' and not r['idcount'][5])):
+                    continue                     # ToLID-named file on the reference accession, no sign of another version
+                d = pairs.setdefault((s['id'], r['run_acc'] or r['run_id']), {'s': s, 'r': r, 'products': []})
+                d['products'].append(pid)
+    return pairs
+
+
+def write_tables(data, out):
+    P = {p['product_id']: p for p in data['products']}
+    cols = ['reference', 'assembly_id', 'lineage', 'scientific_name', 'english_name', 'freeze_table_accession', 'reference_accession',
+            'product', 'tool', 'kind', 'tier', 'status', 'usable_in_summary_track', 'run_on', 'relation', 'assembly_difference',
+            'pct_reference_nuclear_bp_unchanged', 'revised_seqs', 'only_in_reference_seqs', 'only_in_run_seqs', 'content_check',
+            'sequence_id_style', 'header_version', 'last_modified', 'size_bytes', 'url', 'note']
+    with open(os.path.join(out, 'deposition_status.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(cols)
+        for reference in data['references']:
+            for s0 in data['species']:
+                s = view(s0, reference)
+                for pid, p in P.items():
+                    base = [reference, s['id'], s['lineage'], s['sci'], s['name'], s0['acc'], s['acc'], pid, p['tool'], p['kind'], p['tier']]
+                    recs = s['cells'].get(pid)
+                    if not recs:
+                        w.writerow(base + ['absent', 'no'] + [''] * 14)
+                        continue
+                    for r in recs:
+                        c = r.get('cmp') or {}
+                        w.writerow(base + [r['verdict'], 'yes' if r['verdict'] in USABLE else 'no', r['run_acc'] or r['run_id'], r['relation'],
+                                           c.get('class', ''), c.get('pct_nuclear_bp_same', ''), c.get('revised_nseq', ''), c.get('added_nseq', ''),
+                                           c.get('dropped_nseq', ''), r.get('content', ''), r.get('id_style', ''), r.get('header_version', ''),
+                                           r['mtime'], r['size'], data['bucket'] + r['key'], r['why']])
+    with open(os.path.join(out, 'version_mismatches.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['reference', 'assembly_id', 'lineage', 'english_name', 'reference_accession', 'reference_assembly_name', 'run_on', 'relation',
+                    'assembly_difference', 'annotation_status', 'usable_in_summary_track', 'pct_reference_nuclear_bp_unchanged',
+                    'pct_reference_bp_unchanged', 'reference_seqs', 'unchanged_seqs', 'same_length_other_accession_seqs',
+                    'pct_reference_nuclear_bp_same_length_other_accession', 'revised_seqs', 'revised_bp', 'only_in_reference_seqs',
+                    'only_in_reference_bp', 'only_in_run_seqs', 'only_in_run_bp', 'products', 'note'])
+        for reference in data['references']:
+            for (sid, run), d in sorted(mismatch_rows(data, reference).items(), key=lambda kv: (kv[1]['s']['lineage'], kv[0])):
+                s, r, c = d['s'], d['r'], d['r'].get('cmp') or {}
+                v = verdict(r['relation'], r.get('cmp'), 'annotation') if r['relation'] not in ('same_id', 'other_id') else (r['verdict'], r['why'])
+                w.writerow([reference, sid, s['lineage'], s['name'], s['acc'], s['asm_name'], run, r['relation'], c.get('class', ''), r['verdict'],
+                            'yes' if r['verdict'] in USABLE else 'no', c.get('pct_nuclear_bp_same', ''), c.get('pct_bp_same', ''),
+                            c.get('freeze_nseq', ''), c.get('same_nseq', ''), c.get('same_length_nseq', ''), c.get('pct_nuclear_bp_same_length', ''),
+                            c.get('revised_nseq', ''), c.get('revised_bp', ''), c.get('added_nseq', ''), c.get('added_bp', ''),
+                            c.get('dropped_nseq', ''), c.get('dropped_bp', ''), ','.join(sorted(d['products'])), v[1]])
+    track = [pid for pid, p in P.items() if p['tier'] == 'track']
+    with open(os.path.join(out, 'reference_versions.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['assembly_id', 'lineage', 'english_name', 'freeze_table_accession', 'most_used_accession', 'same_version',
+                    'tools_on_freeze_table_version', 'tools_on_most_used_version', 'difference_between_versions',
+                    'pct_freeze_table_nuclear_bp_unchanged', 'usable_annotations_with_freeze_table', 'usable_annotations_with_most_used'])
+        for s in data['species']:
+            a = s.get('alt')
+            c = (a or {}).get('vs_table', {}).get('cmp') or {}
+            n_ok = lambda cells: sum(1 for pid in track if cells.get(pid) and cells[pid][0]['verdict'] in USABLE)      # noqa
+            w.writerow([s['id'], s['lineage'], s['name'], s['acc'], s['used']['acc'], 'no' if a else 'yes', ','.join(s['used']['table_tools']),
+                        ','.join(s['used']['tools']), c.get('class', ''), c.get('pct_nuclear_bp_same', ''), n_ok(s['cells']),
+                        n_ok(a['cells']) if a else n_ok(s['cells'])])
+
+
+def write_page(data, template, out_html):
+    with open(template) as f:
+        html = f.read()
+    assert html.count('/*__DATA__*/null') == 1
+    with open(out_html, 'w') as f:
+        f.write(html.replace('/*__DATA__*/null', json.dumps(data, separators=(',', ':')).replace('</', '<\\/')))
+
+
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--out', default='out', help='output directory')
+    ap.add_argument('--cache', default='cache', help='cache directory (NCBI records, file content checks)')
+    ap.add_argument('--products', default=os.path.join(here, 'tracker_products.tsv'))
+    ap.add_argument('--template', default=os.path.join(here, 'tracker_template.html'))
+    ap.add_argument('--previous', help='snapshot_listing.tsv of the previous build, for the change log')
+    ap.add_argument('--no-content-check', action='store_true', help='do not read the annotation files')
+    a = ap.parse_args()
+    data = build(a.out, a.cache, a.products, a.previous, not a.no_content_check, log=lambda m: print(m, file=sys.stderr, flush=True))
+    with open(os.path.join(a.out, 'tracker_data.json'), 'w') as f:
+        json.dump(data, f, separators=(',', ':'))
+    write_tables(data, a.out)
+    write_page(data, a.template, os.path.join(a.out, 'index.html'))
+
+
+if __name__ == '__main__':
+    main()

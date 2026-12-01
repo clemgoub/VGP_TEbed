@@ -47,3 +47,9 @@ venv/
 # Prototype hubs built beside the shared one (--out hub-<name> --work work-<name>)
 hub-*/
 work-*/
+
+# Deposition tracker: build output, caches and test dependencies
+site/
+.tracker-cache/
+previous/
+node_modules/

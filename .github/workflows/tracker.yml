@@ -1,0 +1,64 @@
+# Rebuilds the GenomeArk repeat-annotation deposition tracker and publishes it with GitHub Pages.
+# Requires: Settings > Pages > Source = "GitHub Actions".
+name: Repeat annotation tracker
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"          # Mondays, 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Restore the cache of NCBI records and file checks
+        uses: actions/cache@v6
+        with:
+          path: .tracker-cache
+          key: tracker-cache-${{ github.run_id }}
+          restore-keys: tracker-cache-
+      - name: Fetch the listing of the published snapshot (absent on the first run)
+        run: |
+          mkdir -p previous
+          curl -fsSL "${{ steps.pages.outputs.base_url }}/snapshot_listing.tsv" -o previous/snapshot_listing.tsv || rm -f previous/snapshot_listing.tsv
+      - name: Build the tracker
+        run: |
+          prev=""
+          [ -s previous/snapshot_listing.tsv ] && prev="--previous previous/snapshot_listing.tsv"
+          python tracker/build_tracker.py --out site --cache .tracker-cache $prev
+      - name: Check the page against the tables
+        run: |
+          npm install --no-save jsdom
+          node tracker/test_tracker_page.js site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
