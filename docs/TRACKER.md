@@ -1,6 +1,6 @@
 # GenomeArk deposition tracker for VGP repeat annotations
 
-Design note, version 4, 30 November 2026 (snapshot taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 2026-12-01T02:45:55Z). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, grouped by accession version.
+Design note, version 4, 30 November 2026 (snapshot taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 1 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version.
 
 ## Purpose
 
@@ -24,7 +24,7 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 | Deposits and changes | Files added, removed or modified since the previous snapshot; deposits by month |
 | Definitions | The rules below, as shown to readers |
 
-Under the third position of the switch (no reference), the Overview counts versions, the Assemblies tab has one row per assembly version, and the mismatch tab becomes "Version conflicts". See "View without a reference" below.
+Under the third position of the switch (no reference), the Overview counts deposits by collection, the cells of the Assemblies tab are coloured by collection and shaded by version, and the mismatch tab becomes "Version conflicts". See "View without a reference" below.
 
 ## Reference assembly
 
@@ -37,12 +37,16 @@ The rows of the page are the assemblies of the freeze table in both cases.
 
 ## View without a reference
 
-The third position of the switch, "none (group by accession version)", takes no accession as the reference and computes no status. The page then lists one row per assembly version that holds at least one current product. Legacy runs are left out.
+The third position of the switch, "none (colour by collection and version)", takes no accession as the reference and computes no status. Each row is still an assembly of the freeze table, and a cell shows where the product was deposited. Legacy runs are left out.
 
-- Accessions with the same nuclear sequences count as one version, as for the most used version.
-- A file named by accession belongs to the version in its name.
-- A file named by ToLID is placed on the version that holds most of its sequence IDs. When several versions hold them equally, the file is shown on each of them, and a version that would hold only such files is not listed.
-- The freeze table still gives the species names and lineages, and it groups the versions of one assembly: an accession belongs to an assembly when it is in the NCBI revision history of the table accession, or when NCBI gives it the same species. The accession in the table is marked on its row and has no other effect.
+- **Colour = collection.** The colour gives the collection of the name that the file carries: a GenBank accession (GCA), a RefSeq accession (GCF), or a ToLID.
+- **Shade = version.** Among the versions of the row that hold a deposit, the newest is the darkest and older ones are lighter. A row in one colour and one shade has every product on the same accession.
+- **One version, two collections.** Accessions with the same nuclear sequences count as one version, as for the most used version, so a GenBank accession and its RefSeq twin have the same shade in two colours. The mark `=` goes on the cells of the collection that fewer products of that version use. Those files are on the same nuclear sequences as the others; only the sequence names differ.
+- **Separate assemblies.** The mark `◆` goes on a deposit made on a separate assembly of the species (another accession number, outside the NCBI revision history of the table accession). A lighter shade alone would suggest an older version of the same assembly.
+- **ToLID-named files.** The name carries no version. The file takes the shade of the version that holds most of its sequence IDs (marked `id`, or `id*` when several versions hold them equally), and `?` when none does.
+- **Two versions for one product.** The cell is split in two halves.
+- The "Deposits named by" column lists the accessions and ToLIDs of the row with their colours, so the shades can be read without the legend.
+- The freeze table still gives the species names and lineages, and it groups the versions of one assembly: an accession belongs to an assembly when it is in the NCBI revision history of the table accession, or when NCBI gives it the same species. The accession in the table carries a "freeze table" tag and has no other effect.
 - Deposits that match no freeze assembly are listed as rows of their own.
 
 ### Version conflicts
@@ -62,6 +66,7 @@ The same sentences are written to the `explanation` column of `version_conflicts
 - 49 assemblies have a conflict, in 51 pairs of versions. 39 pairs are versions of one assembly and 12 are separate assemblies of the species.
 - In 27 pairs the two versions share no sequence record. In 22 neither version holds every nuclear sequence of the other. In 2 one version holds every nuclear sequence of the other (T2T-MFA8v1.0 and mCasCan1).
 - RM2 2.0.8, EDTA and Pantera are together on one version for 390 assemblies. For 24 more, the three exist but only across several versions.
+- 171 assemblies have at least one deposit marked `=` (a GenBank/RefSeq twin of the version the other deposits are on). 2 freeze assemblies have no current deposit.
 
 ## Definition of usable
 
@@ -145,7 +150,7 @@ A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Limits
 
-- The page was checked with jsdom (26 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried.
+- The page was checked with jsdom (27 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried.
 - The view without a reference still depends on the freeze table to decide which accessions belong to one assembly.
 - A deposit is detected by file name. An empty or truncated file counts as deposited.
 - The content check of accession-named files reads 128 kb per file; it cannot show that every sequence in a file belongs to the stated assembly.
