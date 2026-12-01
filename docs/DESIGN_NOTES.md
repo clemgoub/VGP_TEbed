@@ -221,6 +221,113 @@ respectively — keep them in step.
 
 ---
 
+## Two summary designs, three lanes
+
+The single `repeatSummary` track was replaced by six tracks: two designs,
+each built for three lanes. `docs/PLAN_summary_lanes.md` is the brief.
+
+**Why two designs.** The element track merges adjacent segments into one
+feature per repeat and shows boundary disagreement as thick and thin blocks.
+It is compact, but an element has one label, so a locus covered by one tool
+at its edge and four in its middle reads as a single call. The segment track draws that locus as separate features labelled `1`
+and `4`. It shows where the tool set changes and resolves nothing, and it has many
+more features. Both are kept: the segments as the evidence
+view, the elements as the compact view.
+
+**One colour per class in both designs.** Segments were first coloured by
+tool count alone, on a blue ramp. They now take the class colour of the
+element tracks, mixed with white where fewer tools call the repeat, so a
+class has the same hue in both views. A class conflict stays black at every
+count, because a lighter black is the grey of an unclassified repeat.
+
+**Segments cut on colour as well as on tool set.** Joining runs on the tool
+set alone left one colour to choose for runs whose class changed inside. The
+segment rule took the class the sub-runs share and the element rule takes the
+deepest class present, so the two tracks could colour the same bases
+differently (seen at `OX637609.1:15,019,044`). A segment now also ends where
+the class colour changes, and no choice is needed.
+
+**Element conflict rules.** An element used to merge any conflicted run
+with any other conflicted run, then take the shallowest conflict found
+anywhere inside it. A class-level dispute on a flank therefore marked a core
+on which every tool agreed at order level, and one absorbed sliver with a
+class conflict marked its whole element. In the goby combined lane, 141.3 Mb
+were in elements drawn as class conflicts, while 95.7 Mb had a class-level
+conflict in their own segments. Two rules changed: runs merge only within
+one of three conflict states (none, below class level, class level or above),
+and the element's conflict is the shallowest among its runs longer than the
+sliver threshold.
+
+**Why lanes.** A pooled count mixes tools that cannot call the same things. A
+tandem finder cannot call an LTR element and an LTR finder cannot call a
+satellite, so "3 tools" in a pooled track does not say which kind of
+evidence it is. A lane
+counts one kind: the TE tools, the tandem tools, or all of them except
+WindowMasker.
+
+**Why each lane is segmented again.** Mean divergence is averaged across
+tools when segments are built, and agreement and eligibility are resolved
+over whichever tools are passed in. A lane projected from the all-tool
+segmentation would carry values from tools outside it.
+
+**Scope gating in the combined lane.** The first version of the brief
+expected a `TE vs tandem` conflict where rm2 and pantera call LTR/Gypsy and
+fastan calls a satellite. The code records none: scope gating (previous
+section) leaves fastan's class vote out at a locus the homology tools place
+outside its scope. The gating was kept and the brief corrected. The segment
+hover names such a tool after `not counted, outside scope:`, and its class
+stays in `perToolClass`, so the differing call remains visible.
+
+A related consequence of assigning tools to lanes whole: `TE vs tandem`
+conflicts between two homology tools (rm2 calling a simple repeat where
+pantera calls a TE) stay in the TE lane.
+
+**Scope gate on the asserted class.** The gate compared a restricted tool's
+scope with the class of the locus only. EDTA is declared `structural_te`
+and also emits simple repeats, and a TE locus is inside its scope, so its
+`tandem:simple` vote counted against the homology tools' TE call: 2.50 Mb
+of the 4.85 Mb of `TE vs tandem` conflict in the goby TE lane. Since
+2026-11-22 a restricted tool's class vote is also dropped when the class it
+asserts is outside its own scope. Homology tools are unrestricted and keep
+voting for any class.
+
+**One record of counted votes.** `resolve_agreement` writes the tools whose
+class vote it counted to `class_mask`. Before, `coalesce_by_mask`,
+`merge_for_display` and `build_summary_bed` each worked that out again from
+the per-tool classes, and the element code did so without the scope gate.
+A tandem finder over a few bases of an LTR element called by one TE tool
+counted as a second voter and cut the element back to bare `repeat`, while
+the segments under it read as a single LTR classification. Both designs
+now read the same column. Numbers for both changes are in
+`docs/PLAN_summary_lanes.md` section 10.2.
+
+**Short class conflicts in the segment track.** The two designs drew class
+conflicts of 20 bp or less differently. The element track absorbs such a
+segment into the element on its left and leaves it out of the element's
+conflict. The segment track drew it black. The user noticed this at
+`OX637609.1:15,074,656-15,074,658`, where two calls of different classes
+overlap by 2 bp, and left the choice of which track to change to Claude
+Code. The segment track changed: an absorbed conflict takes the colour of
+the segment it is attached to. The 20 bp threshold already says, for the
+element track, which conflicts are too short to count as a class dispute,
+and applying it in one track only gave a black feature two meanings. The
+other option was to show these conflicts in the element track. That would
+undo the sliver rule, and the rule is there because short segments used to
+split one repeat into several elements (`docs/SPECIFICATION.md`, "The
+element"). The segment keeps its boundaries, its `conflict` field and its
+hover, so the disagreement can still be read in the segment track. Numbers
+are in `docs/PLAN_summary_lanes.md` section 10.3.
+
+**Tool colour in the per-tool tracks.** The track label had the tool's
+colour and the features had class colours: EDTA's red label sat above its
+orange Helitron features. The user asked to try one colour per tool for the
+label and the features, with the class moved to the hover. The change is in
+trackDb: each stanza drops `itemRgb on` and gains a `mouseOver` pattern.
+The per-tool files are unchanged, and `--tool-track-colour class` restores
+the class colours.
+
+---
+
 ## Open questions
 
 Carried forward from the brainstorming above; these are the most useful places

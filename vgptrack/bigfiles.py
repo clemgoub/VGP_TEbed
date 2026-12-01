@@ -1,8 +1,8 @@
 """Backend-agnostic writers for UCSC binary track formats.
 
 Primary backend is the UCSC kent command-line suite, which is required for
-autoSql (``-as``) support: the rich mouseover fields in the repeatSummary
-track are declared through an .as file, and no pure-Python writer supports
+autoSql (``-as``) support: the rich mouseover fields in the summary
+tracks are declared through an .as file, and no pure-Python writer supports
 that.  ``pybigtools`` is retained as a degraded fallback that can still
 produce plain bigBed/bigWig (no typed extra fields).
 

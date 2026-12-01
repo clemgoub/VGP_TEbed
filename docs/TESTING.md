@@ -1,5 +1,23 @@
 # Testing the prototype hub
 
+## Automated tests
+
+```bash
+pip install -e ".[dev]"
+python -m pytest tests
+```
+
+`tests/test_lanes.py` checks the segment and element tables of each summary
+lane on a small hand-built locus, then runs simulated tool outputs through the
+whole build. The build test needs the UCSC utilities in `bin/` and is skipped
+without them.
+
+## Viewing the hub
+
+The rest of this page was written for the former single Repeat Summary track.
+Its labels (`DNA 3/3`, core sizes) are now those of the `repeatElemCombined`
+track, and the values quoted for the test loci come from a three-tool build.
+
 Two options, and they answer different questions. **Start with IGV** — it takes
 two minutes and tests the data. Use a local UCSC browser only when you need to
 test the *hub* rather than the tracks.

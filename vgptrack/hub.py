@@ -60,24 +60,42 @@ UNIQUE_AS = """table toolUnique
     )
 """
 
-HUB_TXT = """hub vgpRepeatConsensus
-shortLabel VGP Repeat Consensus
-longLabel Multi-tool repeat annotation consensus for VGP assemblies
+HUB_TXT = """hub {hub_name}
+shortLabel {short_label}
+longLabel {long_label}
 useOneFile on
 email {email}
 descriptionUrl documentation.html
 """
 
+DEFAULT_HUB_NAME = "vgpRepeatConsensus"
+DEFAULT_SHORT_LABEL = "VGP Repeat Consensus"
+DEFAULT_LONG_LABEL = "Multi-tool repeat annotation consensus for VGP assemblies"
+
+
+TOOL_TRACK_COLOURS = ("tool", "class")
+
 
 def write_trackdb(ran_tools, path, palette=None, tools=None,
-                  vocab_version: str = "") -> str:
+                  vocab_version: str = "", lanes=None,
+                  tool_track_colour: str = "tool") -> str:
     """Emit trackDb.txt.
+
+    Default display: the six lane tracks and the two signals in dense, the
+    per-tool tracks in squish. ``tool_track_colour`` sets how the features of
+    a per-tool track are drawn: "tool" gives every feature the tool's colour
+    from tools.tsv (the colour of the track label), "class" the class colour
+    stored in the file. In both cases the hover gives the harmonised class
+    and then the family name as the tool reports it.
 
     The UCSC contributed-tracks layout requires one trackDb that works for EVERY
     assembly directory, so nothing here may reference an assembly, and every
     file named must exist in every directory -- including empty placeholders for
     tools that did not run.
     """
+    if tool_track_colour not in TOOL_TRACK_COLOURS:
+        raise ValueError(f"tool track colour must be one of {TOOL_TRACK_COLOURS}, "
+                         f"got {tool_track_colour!r}")
     L = []
     A = L.append
     A("# Multi-tool repeat annotation consensus.")
@@ -92,23 +110,70 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("group varRep")
     A("html documentation")
     A("")
-    # ---- summary
-    A("    track repeatSummary")
+    # ---- summary lanes: two composites, one subtrack per lane in each.
+    # Every lane is shown by default, so that the TE and tandem lanes are seen
+    # next to the combined one without opening the composite's settings.
+    if lanes is None:
+        from .vocab import load_lanes
+        lanes = load_lanes()
+    A("    track repeatSegments")
     A("    parent repeatConsensus")
-    A("    bigDataUrl repeatSummary.bb")
-    A("    shortLabel Repeat Summary")
-    A("    longLabel Repeat consensus: class, tool support and classification agreement")
-    A("    type bigBed 12 +")
+    A("    compositeTrack on")
+    A("    shortLabel Repeat support segments")
+    A("    longLabel One feature per change of supporting-tool set; label = tool count, "
+      "colour = class (lighter = fewer tools)")
+    A("    type bigBed 9 +")
     A("    itemRgb on")
-    A("    visibility pack")
-    A("    searchIndex name")
-    A("    maxItems 100000")
-    A("    labelFields name")
-    A("    defaultLabelFields name")
-    A("    mouseOverField mouseOver")
+    A("    visibility dense")
     A("    priority 1")
     A("    html documentation")
     A("")
+    for i, lane in enumerate(lanes):
+        A(f"        track {lane.seg_track}")
+        A("        parent repeatSegments on")
+        A(f"        bigDataUrl {lane.seg_track}.bb")
+        A(f"        shortLabel {lane.short_label}")
+        A(f"        longLabel {lane.long_label}")
+        A("        type bigBed 9 +")
+        A("        itemRgb on")
+        A("        visibility dense")
+        A("        maxItems 100000")
+        A("        labelFields name")
+        A("        defaultLabelFields name")
+        A("        mouseOverField mouseOver")
+        A(f"        priority {i + 1}")
+        A("        html documentation")
+        A("")
+    A("    track repeatElements")
+    A("    parent repeatConsensus")
+    A("    compositeTrack on")
+    A("    shortLabel Repeat elements (merged)")
+    A("    longLabel Compact view: adjacent compatible segments merged into "
+      "elements; thick = all eligible tools agree")
+    A("    type bigBed 12 +")
+    A("    itemRgb on")
+    A("    visibility dense")
+    A("    priority 1.5")
+    A("    html documentation")
+    A("")
+    for i, lane in enumerate(lanes):
+        A(f"        track {lane.elem_track}")
+        A("        parent repeatElements on")
+        A(f"        bigDataUrl {lane.elem_track}.bb")
+        A(f"        shortLabel Elements: {lane.noun or 'all'}")
+        A(f"        longLabel {lane.long_label.split(':')[0]}: adjacent compatible "
+          "segments merged into elements")
+        A("        type bigBed 12 +")
+        A("        itemRgb on")
+        A("        visibility dense")
+        A("        searchIndex name")
+        A("        maxItems 100000")
+        A("        labelFields name")
+        A("        defaultLabelFields name")
+        A("        mouseOverField mouseOver")
+        A(f"        priority {i + 1}")
+        A("        html documentation")
+        A("")
     # ---- signals
     for name, label, longlab, colour, vmax, prio in [
         # viewLimits scales with the number of tools that RAN: it was hardcoded
@@ -134,7 +199,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
         A(f"    viewLimits 0:{vmax}")
         A("    autoScale off")
         A("    maxHeightPixels 100:40:8")
-        A("    visibility full")
+        A("    visibility dense")
         A(f"    priority {prio}")
         A("    html documentation")
         A("")
@@ -171,7 +236,7 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
     A("    shortLabel Repeats by Tool")
     A("    longLabel Per-tool repeat annotation, full detail")
     A("    type bigBed 9 +")
-    A("    visibility hide")
+    A("    visibility squish")
     A("    priority 7")
     A("    html documentation")
     A("")
@@ -183,7 +248,11 @@ def write_trackdb(ran_tools, path, palette=None, tools=None,
         A(f"        shortLabel {t.short_label}{'' if getattr(t,'ran',True) else ' (n/a)'}")
         A(f"        longLabel {t.long_label}{note}")
         A("        type bigBed 9 +")
-        A("        itemRgb on")
+        # Without itemRgb the browser draws every feature in the track colour.
+        if tool_track_colour == "class":
+            A("        itemRgb on")
+        A("        visibility squish")
+        A("        mouseOver $canonicalClass | $name")
         A("        searchIndex name")
         A(f"        color {t.color}")
         A(f"        priority {t.priority}")
@@ -209,7 +278,9 @@ def pertool_columns() -> list:
 
 
 def write_hub_files(hub_root: str, assembly: str, twobit: str | None = None,
-                    email: str = "", description: str = "") -> None:
+                    email: str = "", description: str = "",
+                    hub_name: str = "", short_label: str = "",
+                    long_label: str = "") -> None:
     """Write a ONE-FILE hub.txt (useOneFile on) plus the hub description.
 
     hub.txt is REGENERATED on every build from the per-assembly trackDb.txt
@@ -241,7 +312,11 @@ def write_hub_files(hub_root: str, assembly: str, twobit: str | None = None,
                     kept_email = old
                 break
 
-    parts = [HUB_TXT.format(email=kept_email)]
+    parts = [HUB_TXT.format(
+        hub_name=hub_name or DEFAULT_HUB_NAME,
+        short_label=short_label or DEFAULT_SHORT_LABEL,
+        long_label=long_label or DEFAULT_LONG_LABEL,
+        email=kept_email)]
     for asm in sorted(d for d in os.listdir(hub_root)
                       if os.path.isfile(os.path.join(hub_root, d, "trackDb.txt"))):
         parts.append(f"\ngenome {asm}\n\n")
@@ -269,7 +344,7 @@ tracks are used for research, use them with this caveat in mind: contents,
 classifications and consensus calls may change without notice as curation
 proceeds.</p>
 <p>Transparent, multi-tool repeat evidence for Vertebrate Genomes Project
-assemblies. Each assembly directory carries a consensus summary track, per-base
+assemblies. Each assembly directory carries summary tracks of tool support and agreement, per-base
 support and divergence signals, a single-tool discordance track, and the full
 unmodified output of every repeat annotation tool that was run.</p>
 <p>These are <b>evidence</b> tracks, not an official annotation. Where tools
@@ -279,12 +354,123 @@ conventions and methods.</p>
 """
 
 
-def write_docs(outdir: str, assembly: str, cmap, tools) -> str:
+def _lane_docs(lanes, ramp, settings, tools, palette=None) -> str:
+    """HTML for the two summary designs, the lanes, the ramp and the settings."""
+    if not lanes:
+        return ""
+    ran = {t.tool_id for t in tools}
+    lane_rows = "\n".join(
+        f"<tr><td>{l.seg_track}<br>{l.elem_track}</td>"
+        f"<td>{', '.join(t for t in l.tools if t in ran) or 'none ran'}</td>"
+        f"<td>{', '.join(t for t in l.tools if t not in ran) or '&mdash;'}</td></tr>"
+        for l in lanes)
+    in_lane = {t for l in lanes for t in l.tools}
+    outside = [t for t in sorted(ran) if t not in in_lane]
+    outside_txt = (
+        f"<p>Not counted in any lane, shown as a per-tool track only: "
+        f"<b>{', '.join(outside)}</b>.</p>" if outside else "")
+    # Legend: one row per class colour, one column per tool count.
+    ramp_rows = ""
+    if ramp is not None and palette is not None:
+        last = len(ramp.steps) - 1
+        head = "".join(f"<th>{k}{'+' if i == last else ''}</th>"
+                       for i, (k, _) in enumerate(ramp.steps))
+        seen, body = set(), []
+        for _, rgb, label in sorted(palette.rules, key=lambda r: r[2]):
+            if rgb in seen:
+                continue
+            seen.add(rgb)
+            cells = "".join(
+                f'<td style="background:rgb({ramp.color_for(rgb, k)});'
+                f'padding:2px 14px">&nbsp;</td>' for k, _ in ramp.steps)
+            body.append(f"<tr><td>{label}</td>{cells}</tr>")
+        black = "".join(
+            f'<td style="background:rgb({palette.conflict_color});'
+            f'padding:2px 14px">&nbsp;</td>' for _ in ramp.steps)
+        body.append(f"<tr><td>Class conflict</td>{black}</tr>")
+        ramp_rows = (f"<tr><th>Class</th>{head}</tr>\n" + "\n".join(body))
+    settings = settings or {}
+    split = settings.get("segment_split", "mask+colour")
+    split_txt = {
+        "mask+colour": "where the set of supporting tools changes, and where "
+                       "the class colour changes",
+        "mask": "only where the set of supporting tools changes",
+        "mask+class": "where the set of supporting tools changes, and also "
+                      "where one tool's classification changes",
+    }[split]
+    return f"""<h2>Summary tracks</h2>
+<p>The same evidence is drawn in two ways. Each is built once per lane, and a
+lane counts only its own tools.</p>
+
+<h3>Repeat support segments</h3>
+<p>A new feature starts {split_txt}. The label is the number of tools calling
+a repeat there; the pack and full displays draw it, the default dense display
+does not. The colour is the consensus class, as in the element tracks,
+and it is lighter where fewer tools call the repeat. Columns are tool
+counts:</p>
+<table>{ramp_rows}</table>
+<p>A conflict at class level or above is black at every count, except a
+conflict of {settings.get("sliver", 20)} bp or less that touches the segment
+before it. That one is drawn in the segment's colour, because the element
+track absorbs it into that segment. An example is two calls of different
+classes that overlap by two bases. The segment stays a feature of its own,
+and its hover and its fields still state the disagreement.</p>
+<p>Nothing is filtered. A segment called by one tool is drawn at the same
+height as one called by all of them, and segments of a few bases are kept:
+they are where two tools place a boundary differently. Bases that no tool of
+the lane calls are left empty.</p>
+<p>Hovering reads, for example, <code>3 of 4 eligible TE tools &middot; agree
+to superfamily</code>, followed by each tool's class. The second number is how
+many of the lane's tools are able to call the class found there. When tools
+disagree the hover says at which level; the disagreement is shown, not
+resolved. A tool listed after <code>not counted, outside scope</code> asserted
+a class that did not enter the agreement. Either its declared scope does not
+cover this locus (a tandem finder at a locus the homology tools call a TE), or
+it does not cover the class the tool asserted (a TE finder calling a simple
+repeat).</p>
+
+<h3>Repeat elements (merged)</h3>
+<p>A compact view of the same lanes. Adjacent segments whose consensus
+classification stays compatible are merged into one feature per repeat
+element, and segments of {settings.get("sliver", 20)} bp or less are absorbed
+into a neighbour. BED12 geometry carries the boundary disagreement:</p>
+<ul>
+<li><b>Thick block</b> &mdash; the longest run where every tool <i>able</i> to
+call this class did call it. An element drawn entirely thin has no such core.</li>
+<li><b>Thin extent</b> &mdash; the union of all tool calls.</li>
+<li><b>Colour</b> &mdash; consensus class at the level the tools agree on.
+Black marks a class conflict.</li>
+</ul>
+<p>Hovering shows class, support out of the eligible denominator, agreement
+depth, any conflict, core size and mean divergence. In the per-tool classes
+of the details page, <code>(outside scope)</code> marks a class that did not
+enter the agreement for the reasons given above.</p>
+
+<h3>Lanes</h3>
+<table class="stdTbl"><tr><th>Tracks</th><th>Tools counted in this build</th>
+<th>Listed but not run</th></tr>
+{lane_rows}</table>
+{outside_txt}
+<p>A tool belongs to a lane as a whole. A homology tool's call of a simple
+repeat or satellite therefore stays in the TE lane, with its class visible in
+the hover.</p>
+"""
+
+
+def write_docs(outdir: str, assembly: str, cmap, tools, lanes=None, ramp=None,
+               settings=None, palette=None) -> str:
     """Per-assembly track documentation page (UCSC requires one per track; a
     single shared page referenced by every stanza satisfies this)."""
     rows = "\n".join(
         f"<tr><td>{t.tool_id}</td><td>{t.short_label}</td>"
         f"<td>{t.version}</td><td>{t.scope}</td></tr>" for t in tools)
+    lane_html = _lane_docs(lanes, ramp, settings, tools, palette)
+    tool_colour_txt = {
+        "tool": "Every feature is drawn in the tool's colour. The track "
+                "label and that tool's features in Single-tool Calls have "
+                "the same colour.",
+        "class": "Features are drawn in the colour of their harmonised class.",
+    }[(settings or {}).get("tool_track_colour", "tool")]
     html = f"""<h2>Description</h2>
 <p><b>Status: working tracks.</b> These tracks exist to curate the VGP
 transposable-element and repeat families and are under active development.
@@ -292,7 +478,7 @@ They are <b>not</b> an official prediction from the VGP repeat group; any
 research use must keep this caveat in mind, as contents and consensus calls
 may change without notice.</p>
 <p>Repeat annotation for <b>{assembly}</b> from several independent tools, shown
-both as a consensus summary and as unmodified per-tool detail. Nothing is
+both as summary tracks and as unmodified per-tool detail. Nothing is
 filtered on the basis of agreement: a call made by one tool alone is displayed
 as prominently as one made by all.</p>
 
@@ -304,20 +490,7 @@ as prominently as one made by all.</p>
 features. Absence of a feature in such a track is not evidence of absence of a
 repeat.</p>
 
-<h2>Repeat Summary</h2>
-<p>One feature per repeat element, where an element is a maximal run of covered
-bases whose consensus classification stays compatible. BED12 geometry carries
-the boundary disagreement:</p>
-<ul>
-<li><b>Thick block</b> &mdash; the longest run where every tool <i>able</i> to
-call this class did call it. An element drawn entirely thin has no such core.</li>
-<li><b>Thin extent</b> &mdash; the union of all tool calls.</li>
-<li><b>Colour</b> &mdash; consensus class at the level the tools agree on.
-Black marks a class conflict.</li>
-</ul>
-<p>Hovering shows class, support out of the eligible denominator, agreement
-depth, any conflict, core size and mean divergence.</p>
-
+{lane_html}
 <h2>Support and agreement</h2>
 <p>Support counts <b>distinct tools</b>. Two overlapping calls from one tool
 count once. The denominator is the number of tools capable of detecting the
@@ -331,7 +504,8 @@ class level, not disagreement.</p>
 <h2>Signals</h2>
 <p><b>Tool Support</b> and <b>Support Fraction</b> give the per-base support
 count and its fraction of the eligible denominator at full resolution &mdash;
-the summary track's display merge is not applied to them.</p>
+no merging is applied to them. Both count every tool that ran, including
+any tool left out of the summary lanes.</p>
 
 <h2>Divergence</h2>
 <p>RepeatMasker-style shading: <b>dark = low divergence</b> (young, potentially
@@ -342,12 +516,18 @@ in whether they report consensus divergence at all, and some calls (e.g.
 structural detections) carry none by design &mdash; those stretches are simply
 unshaded.</p>
 
-<p><b>&ldquo;No stretch where all eligible tools overlap&rdquo;</b> in a
-summary mouseover means what it says: at no base within the element did
+<p><b>&ldquo;No stretch where all eligible tools overlap&rdquo;</b> in an
+element mouseover means what it says: at no base within the element did
 <i>every</i> eligible tool call a repeat simultaneously, so the element has no
 thick core &mdash; even when overall support looks high. Tools' boundaries
 rarely coincide exactly; an element supported 7-of-8 across its whole length
 can still lack a single base where all 8 agree.</p>
+
+<h2>Per-tool tracks</h2>
+<p>One track per tool, with every call the tool made. {tool_colour_txt}
+Hovering gives the harmonised class first, then the family name as the tool
+reports it. The details page adds the class label exactly as the tool wrote
+it.</p>
 
 <h2>Single-tool calls</h2>
 <p>Intervals where exactly one tool made a call. The mouseover names the other
@@ -356,7 +536,7 @@ statement than a tool that could never have seen it.</p>
 
 <h2>Classification vocabulary</h2>
 <p>Raw labels are preserved verbatim in the per-tool tracks. The harmonized
-path shown in the summary comes from a curated map, version
+path shown in the summary tracks comes from a curated map, version
 <code>{cmap.version}</code>. This vocabulary is <b>provisional</b> and will be
 revised when the unified Dfam/Repbase classification is published; the map is a
 data file, not code, and re-running the pipeline against a new version rebuilds
@@ -404,8 +584,8 @@ def build_pertool_bed(hits: pd.DataFrame, tool, palette) -> pd.DataFrame:
     rs = h.repeat_start.to_numpy(); re_ = h.repeat_end.to_numpy()
     crange = np.where(pd.isna(rs) | pd.isna(re_), "not reported",
                       np.char.add(np.char.add(
-                          pd.Series(rs).fillna(0).astype("Int64").astype(str).to_numpy(), "-"),
-                          pd.Series(re_).fillna(0).astype("Int64").astype(str).to_numpy()))
+                          pd.Series(rs).fillna(0).astype("Int64").astype(str).to_numpy().astype(str), "-"),
+                          pd.Series(re_).fillna(0).astype("Int64").astype(str).to_numpy().astype(str)))
     sc = h.score.to_numpy()
     sc = np.clip(pd.to_numeric(pd.Series(sc), errors="coerce").fillna(0).to_numpy(), 0, 1000)
     return pd.DataFrame({

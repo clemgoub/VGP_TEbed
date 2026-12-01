@@ -380,3 +380,90 @@ def agreement(votes: dict[str, str], weights: dict[str, float] | None = None) ->
         "none" if depth == 0 else f"depth{depth}")
     return Agreement(consensus, agree_depth, conflict_depth, detail,
                      len(informative), abstain)
+
+
+# --------------------------------------------------------------------------
+# Summary lanes and the support colour ramp
+# --------------------------------------------------------------------------
+
+@dataclass
+class Lane:
+    """One row of config/lanes.tsv: a named subset of tools with its own
+    summary tracks."""
+    lane_id: str
+    track_suffix: str
+    noun: str
+    short_label: str
+    long_label: str
+    tools: list[str]
+
+    @property
+    def seg_track(self) -> str:
+        return f"repeatSeg{self.track_suffix}"
+
+    @property
+    def elem_track(self) -> str:
+        return f"repeatElem{self.track_suffix}"
+
+    @property
+    def scope_phrase(self) -> str:
+        """`TE tools`, `tandem tools`, or `tools` for the all-tool lane."""
+        return f"{self.noun} tools" if self.noun else "tools"
+
+
+def load_lanes(path="config/lanes.tsv", tools: "ToolSet | None" = None) -> list[Lane]:
+    """Read the lane table. With *tools*, reject a tool_id the manifest lacks."""
+    df, _ = _read_tsv(path)
+    lanes, seen = [], set()
+    for _, r in df.iterrows():
+        ids = [x.strip() for x in r["tools"].split(",") if x.strip()]
+        if tools is not None:
+            bad = [x for x in ids if x not in tools.tools]
+            if bad:
+                raise ValueError(f"{path}: lane '{r['lane_id']}' names tool(s) "
+                                 f"absent from the tool manifest: {bad}")
+        for key in (r["lane_id"], r["track_suffix"]):
+            if not key.strip():
+                raise ValueError(f"{path}: lane_id and track_suffix are required")
+        if r["lane_id"] in seen:
+            raise ValueError(f"{path}: duplicate lane_id '{r['lane_id']}'")
+        seen.add(r["lane_id"])
+        lanes.append(Lane(r["lane_id"].strip(), r["track_suffix"].strip(),
+                          r["noun"].strip(), r["short_label"].strip(),
+                          r["long_label"].strip(), ids))
+    if not lanes:
+        raise ValueError(f"{path}: no lanes defined")
+    return lanes
+
+
+@dataclass
+class SupportRamp:
+    """Shade by supporting-tool count; the last step covers higher counts.
+
+    A shade is the share of a class colour kept when it is mixed with white.
+    """
+    steps: list[tuple[int, float]] = field(default_factory=list)
+
+    @classmethod
+    def load(cls, path="config/support_ramp.tsv") -> "SupportRamp":
+        df, _ = _read_tsv(path)
+        steps = sorted((int(r["n_support"]), float(r["shade"]))
+                       for _, r in df.iterrows())
+        if not steps:
+            raise ValueError(f"{path}: no shade steps defined")
+        if any(not 0 < f <= 1 for _, f in steps):
+            raise ValueError(f"{path}: shade must be above 0 and at most 1")
+        return cls(steps)
+
+    def shade_for(self, n: int) -> float:
+        shade = self.steps[0][1]
+        for k, f in self.steps:
+            if n >= k:
+                shade = f
+        return shade
+
+    def color_for(self, rgb: str, n: int) -> str:
+        """*rgb* ("r,g,b") mixed with white at the shade for *n* tools."""
+        f = self.shade_for(n)
+        return ",".join(str(round(255 - (255 - int(c)) * f))
+                        for c in rgb.split(","))
