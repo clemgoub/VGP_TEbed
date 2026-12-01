@@ -207,7 +207,10 @@ the error to a warning).
 
 The tracker page shows, for each assembly of the VGP freeze, which repeat
 annotation products are on GenomeArk and which assembly accession each one was
-run on. A GitHub Actions workflow (`.github/workflows/tracker.yml`) rebuilds the
+run on. A switch at the top of the page sets the reference accession (the one in
+the freeze table, or the version most tools ran on) or removes it, in which case
+the page lists one row per assembly version and explains how the versions of an
+assembly differ. A GitHub Actions workflow (`.github/workflows/tracker.yml`) rebuilds the
 page every Monday and publishes it at <https://clemgoub.github.io/VGP_TEbed/>.
 
 To build and check the page locally:

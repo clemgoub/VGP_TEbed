@@ -57,6 +57,33 @@ ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'sorting keeps all rows'
   const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
   ok(+d.querySelector('#kset').textContent === nset, 'switching back restores the freeze-table counts');
 }
+// third position of the switch: no reference, one row per accession version
+{
+  const vers = tsv('accession_versions.tsv'), conf = tsv('version_conflicts.tsv');
+  const radio = d.querySelector('input[name=ref][value=by_version]'); radio.checked = true; radio.dispatchEvent(new w.Event('change'));
+  const orph = [...d.querySelectorAll('#vorph tr')].slice(1);          // deposits that match no freeze-table assembly
+  ok(d.querySelectorAll('#grid tbody tr').length === vers.length + orph.length, 'by version: grid has the ' + vers.length + ' rows of accession_versions.tsv plus ' + orph.length + ' outside the freeze table');
+  const perProd = {};
+  for (const r of vers) for (const p of r.products.split(',').filter(Boolean)) perProd[p] = (perProd[p] || 0) + 1;
+  const bad3 = [];
+  d.querySelectorAll('tr.vprow').forEach(tr => {
+    const p = tr.dataset.p, n = +tr.querySelector('.nv').textContent, name = tr.cells[0].textContent;
+    const o = orph.filter(x => [...x.querySelectorAll('.chip')].some(c => c.textContent === name)).length;
+    if (n !== (perProd[p] || 0) + o) bad3.push(p + ' page=' + n + ' tsv=' + (perProd[p] || 0) + '+' + o);
+  });
+  ok(d.querySelectorAll('tr.vprow').length > 0 && bad3.length === 0, 'by version: versions per product match accession_versions.tsv ' + bad3.join(', '));
+  const nmulti = new Set(vers.filter(r => +r.versions_with_deposits > 1).map(r => r.assembly_id)).size;
+  ok(+d.querySelector('#kmulti').textContent === nmulti, 'by version: ' + nmulti + ' assemblies have deposits on several versions');
+  ok(d.querySelectorAll('#vc tr').length - 1 === conf.length, 'by version: conflict table has ' + conf.length + ' rows');
+  ok([...d.querySelectorAll('#vc td.why')].every(td => td.textContent.length > 40), 'by version: every conflict row carries an explanation');
+  d.querySelector('#ff').value = 'v_multi'; d.querySelector('#ff').dispatchEvent(new w.Event('change'));
+  const nmr = vers.filter(r => +r.versions_with_deposits > 1).length;
+  ok(d.querySelectorAll('#grid tbody tr').length === nmr, 'by version: the filter lists the ' + nmr + ' versions of assemblies that have several');
+  d.querySelector('#grid tbody tr.multi td.c:not(.absent)').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  ok(d.querySelector('#drawer').classList.contains('on') && /How the versions differ/.test(d.querySelector('#drawer').textContent), 'by version: clicking a cell opens the versions of the assembly and their differences');
+  const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
+  ok(+d.querySelector('#kset').textContent === nset && d.querySelectorAll('#grid tbody tr').length === nsp && d.querySelector('#ff').options.length === 7, 'switching back from the version view restores the freeze-table page');
+}
 // live listing (same-origin situation emulated: node fetch has no CORS)
 w.fetch = (...a) => fetch(...a);
 (async () => {

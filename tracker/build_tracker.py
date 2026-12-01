@@ -649,8 +649,13 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
             cells[pid].sort(key=lambda r: RANK[r['verdict']])
         return cells
 
-    def most_used(i, cells):
-        """Reference 2: the assembly version that the largest number of tools ran on (ties: the latest release)."""
+    def version_groups(i, cells):
+        """Accessions that the tools of freeze assembly i ran on, grouped into versions.
+
+        Accessions with the same nuclear sequences are one version. Returns (groups, tools, runs, date, find):
+        groups maps a group key to its accessions, tools maps it to the tools that ran on it, runs maps a tool
+        to the accessions it ran on, date gives the release date of an accession and find the group key of one.
+        """
         s = freeze[i]
         runs, tol_ids = defaultdict(set), {}             # tool -> accessions it ran on ; ToLID tool -> sequence IDs of its file
         for pid, recs in cells.items():
@@ -684,10 +689,111 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
         rel = {a: r['release'] or '' for r in s['revisions'] for a in (r['gca'], r['gcf']) if a}
         date = lambda a: rel[a] if a in rel else (ncbi.report(a).get('release') or '')          # noqa
         tools = {g: sorted(t for t, accs in runs.items() if accs & set(m)) for g, m in groups.items()}
+        return groups, tools, runs, date, find
+
+    def most_used(i, cells):
+        """Reference 2: the assembly version that the largest number of tools ran on (ties: the latest release)."""
+        s = freeze[i]
+        groups, tools, runs, date, find = version_groups(i, cells)
         win = max(groups, key=lambda g: (len(tools[g]), max(date(a) for a in groups[g]), s['acc'] in groups[g]))
         members = groups[win]
         acc = s['acc'] if s['acc'] in members else sorted(members, key=lambda a: (a.startswith('GCA'), date(a), a))[-1]
         return acc, tools[win], tools[find(s['acc'])]
+
+    def versions_of(i, cells, used_acc):
+        """No reference: every version of freeze assembly i with a current deposit, and how the versions differ."""
+        s = freeze[i]
+        groups, tools, runs, date, find = version_groups(i, cells)
+        chain = {a for r in s['revisions'] for a in (r['gca'], r['gcf']) if a} | {s['acc']}
+        rname = {a: r['name'] for r in s['revisions'] for a in (r['gca'], r['gcf']) if a}
+        vers, unassigned = [], {}
+        for g, members in groups.items():
+            prods = {}
+            for pid, recs in cells.items():
+                p = P[pid]
+                if p['tier'] == 'legacy':
+                    continue
+                for r in recs:
+                    by_name = p['id_type'] == 'acc'
+                    if (r.get('run_acc') in members) if by_name else bool(runs.get(p['tool'], set()) & set(members)):
+                        # a ToLID-named file is placed from its sequence IDs; they can fit more than one version
+                        shared = not by_name and len({find(a) for a in runs[p['tool']]}) > 1
+                        prods.setdefault(pid, []).append({'run_id': r['run_id'], 'key': r['key'], 'size': r['size'], 'mtime': r['mtime'],
+                                                          'by': 'name' if by_name else 'ids_shared' if shared else 'ids'})
+            if not prods:
+                continue
+            acc = sorted(members, key=lambda a: (a.startswith('GCA'), date(a), a))[-1]
+            vers.append({'acc': acc, 'accs': sorted(members), 'release': max(date(a) for a in members),
+                         'asm_name': rname.get(acc) or ncbi.report(acc).get('asm_name'),
+                         'in_chain': any(a in chain for a in members), 'in_table': s['acc'] in members, 'most_used': used_acc in members,
+                         'latest': (s['latest_gca'] in members) if s['latest_gca'] and any(a in chain for a in members) else None,
+                         'tools': tools[g], 'products': prods})
+        # a version that holds only ToLID-named files which fit another version equally well is not a version of its own
+        named = [v for v in vers if any(rs[0]['by'] != 'ids_shared' for rs in v['products'].values())]
+        if named:
+            vers = named
+        vers.sort(key=lambda v: (v['release'], v['acc']))
+        for pid, recs in cells.items():                  # ToLID-named files whose sequence IDs are in none of the versions
+            p = P[pid]
+            if p['tier'] != 'legacy' and p['id_type'] != 'acc' and not runs.get(p['tool']):
+                unassigned[pid] = [{'run_id': r['run_id'], 'key': r['key'], 'size': r['size'], 'mtime': r['mtime'], 'by': 'none'} for r in recs]
+        pairs = []
+        for x, a in enumerate(vers):
+            for y in range(x + 1, len(vers)):
+                pairs.append(version_pair(a, vers[y], x, y))
+        return vers, unassigned, pairs
+
+    def version_pair(a, b, x, y):
+        """Two versions of one assembly, a released before b: what they share, and whether annotations transfer."""
+        cab, cba = cmp_pair(a['acc'], b['acc']), cmp_pair(b['acc'], a['acc'])
+        num = lambda acc: ACC_RE.match(acc).group(2)                                               # noqa
+        related = (a['in_chain'] and b['in_chain']) or num(a['acc']) == num(b['acc'])
+        d = {'a': x, 'b': y, 'related': related, 'cmp': cab}
+        A, B = a['acc'], b['acc']
+        txt = ('%s (released %s) and %s (released %s) are versions of one assembly. ' if related else
+               '%s (released %s) and %s (released %s) have different accession numbers and are not both in the NCBI revision history of the '
+               'freeze-table accession, so the tracker treats them as separate assemblies of the species. ') % (
+                   A, a['release'] or 'date unknown', B, b['release'] or 'date unknown')
+        if not cab or not cba:
+            d['transfer'] = 'not_compared'
+            d['why'] = txt + 'They could not be compared (no NCBI sequence records).'
+            return d
+        d.update({'pct_a': cab['pct_nuclear_bp_same'], 'pct_b': cba['pct_nuclear_bp_same'], 'same_nseq': cab['same_nseq'],
+                  'revised_nseq': cab['revised_nseq'], 'only_a_nseq': cab['added_nseq'], 'only_a_bp': cab['added_bp'],
+                  'only_b_nseq': cab['dropped_nseq'], 'only_b_bp': cab['dropped_bp']})
+        b_covers_a = verdict('other_version', cab, 'annotation')[0] in USABLE      # an annotation made on b, used on a
+        a_covers_b = verdict('other_version', cba, 'annotation')[0] in USABLE
+        if cab['class'] == 'no_shared_sequences':
+            d['transfer'] = 'none_shared'
+            d['why'] = txt + 'They share no nuclear sequence record, so coordinates do not transfer between them.'
+            return d
+        txt += '%d sequence records are the same in both: %.2f%% of the nuclear bp of %s and %.2f%% of %s. ' % (
+            cab['same_nseq'], cab['pct_nuclear_bp_same'], A, cba['pct_nuclear_bp_same'], B)
+        parts = []
+        if cab['revised_nseq']:
+            parts.append('%d sequence(s) of %s have another accession version in %s' % (cab['revised_nseq'], A, B))
+        if cab['added_nseq']:
+            parts.append('%d sequence(s) (%s bp) are only in %s' % (cab['added_nseq'], format(cab['added_bp'], ','), A))
+        if cab['dropped_nseq']:
+            parts.append('%d sequence(s) (%s bp) are only in %s' % (cab['dropped_nseq'], format(cab['dropped_bp'], ','), B))
+        if parts:
+            txt += '; '.join(parts) + '. '
+        if cab.get('same_length_nseq'):
+            txt += '%d of the sequences only in %s have a same-length counterpart under another accession in %s: possibly the same sequences re-accessioned, which accessions alone cannot confirm. ' % (
+                cab['same_length_nseq'], A, B)
+        if b_covers_a and a_covers_b:
+            d['transfer'] = 'both'
+            txt += 'Each version holds every nuclear sequence of the other.'
+        elif b_covers_a or a_covers_b:
+            big, small = (B, A) if b_covers_a else (A, B)
+            d['transfer'] = 'b_covers_a' if b_covers_a else 'a_covers_b'
+            txt += ('Every nuclear sequence of %s is unchanged in %s. An annotation made on %s therefore covers %s once the further sequences are dropped; '
+                    'an annotation made on %s lacks the sequences that are only in %s.') % (small, big, big, small, small, big)
+        else:
+            d['transfer'] = 'neither'
+            txt += 'Neither version holds every nuclear sequence of the other, so an annotation made on one does not cover the whole of the other.'
+        d['why'] = txt
+        return d
 
     # --- cells against reference 1 (freeze table)
     log('status of every deposit against the freeze-table accessions ...')
@@ -711,6 +817,7 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
         species[i]['used'] = {'acc': acc, 'tools': tools_used, 'table_tools': tools_table}
         if acc != s['acc']:
             aref[i] = {'acc': acc, 'paired': ncbi.report(acc).get('paired')}
+        species[i]['versions'], species[i]['unassigned'], species[i]['version_pairs'] = versions_of(i, species[i]['cells'], acc)
     tol2 = tolid_infos(aref)
     for i, ref in aref.items():
         rep, s = ncbi.report(ref['acc']), freeze[i]
@@ -756,7 +863,7 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
         for o in listing:
             w.writerow([o['key'], o['size'], o['mtime'], o['etag']])
     return {'generated': today, 'freeze_file': FREEZE_KEY, 'bucket': BUCKET, 'root': ROOT, 'n_keys': len(listing),
-            'near_equivalent_pct': NEAR_EQUIVALENT_PCT, 'references': ['freeze_table', 'most_used'],
+            'near_equivalent_pct': NEAR_EQUIVALENT_PCT, 'references': ['freeze_table', 'most_used'], 'views': ['freeze_table', 'most_used', 'by_version'],
             'products': [{k: p[k] for k in ('product_id', 'short', 'tool', 'tool_label', 'version', 'kind', 'tier', 'id_type', 'content')} for p in products],
             'species': species, 'orphans': orphans, 'changes': changes,
             'previous': prev_label}
@@ -824,6 +931,32 @@ def write_tables(data, out):
                             c.get('freeze_nseq', ''), c.get('same_nseq', ''), c.get('same_length_nseq', ''), c.get('pct_nuclear_bp_same_length', ''),
                             c.get('revised_nseq', ''), c.get('revised_bp', ''), c.get('added_nseq', ''), c.get('added_bp', ''),
                             c.get('dropped_nseq', ''), c.get('dropped_bp', ''), ','.join(sorted(d['products'])), v[1]])
+    with open(os.path.join(out, 'accession_versions.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['assembly_id', 'lineage', 'english_name', 'version', 'accessions', 'assembly_name', 'release', 'versions_with_deposits',
+                    'listed_in_freeze_table', 'most_used_version', 'holds_latest_genbank_version', 'tools', 'products',
+                    'products_assigned_from_sequence_ids'])
+        for s in data['species']:
+            for v in s['versions']:
+                yn = lambda x: '' if x is None else 'yes' if x else 'no'                              # noqa
+                w.writerow([s['id'], s['lineage'], s['name'], v['acc'], ','.join(v['accs']), v['asm_name'] or '', v['release'], len(s['versions']),
+                            yn(v['in_table']), yn(v['most_used']), yn(v['latest']), ','.join(v['tools']), ','.join(sorted(v['products'])),
+                            ','.join(sorted(pid for pid, rs in v['products'].items() if rs[0]['by'] != 'name'))])
+            if s['unassigned']:
+                w.writerow([s['id'], s['lineage'], s['name'], 'not identified', '', '', '', len(s['versions']), '', '', '', '',
+                            ','.join(sorted(s['unassigned'])), ''])
+    with open(os.path.join(out, 'version_conflicts.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['assembly_id', 'lineage', 'english_name', 'version_a', 'release_a', 'tools_a', 'version_b', 'release_b', 'tools_b',
+                    'versions_of_one_assembly', 'annotation_transfer', 'same_seqs', 'pct_a_nuclear_bp_same', 'pct_b_nuclear_bp_same',
+                    'revised_seqs', 'only_in_a_seqs', 'only_in_a_bp', 'only_in_b_seqs', 'only_in_b_bp', 'explanation'])
+        for s in data['species']:
+            for d in s['version_pairs']:
+                a, b = s['versions'][d['a']], s['versions'][d['b']]
+                w.writerow([s['id'], s['lineage'], s['name'], a['acc'], a['release'], ','.join(a['tools']), b['acc'], b['release'], ','.join(b['tools']),
+                            'yes' if d['related'] else 'no', d['transfer']] +
+                           [d.get(k, '') for k in ('same_nseq', 'pct_a', 'pct_b', 'revised_nseq', 'only_a_nseq', 'only_a_bp', 'only_b_nseq', 'only_b_bp')] +
+                           [d['why']])
     track = [pid for pid, p in P.items() if p['tier'] == 'track']
     with open(os.path.join(out, 'reference_versions.tsv'), 'w') as f:
         w = csv.writer(f, delimiter='\t', lineterminator='\n')

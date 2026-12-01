@@ -1,6 +1,6 @@
 # GenomeArk deposition tracker for VGP repeat annotations
 
-Design note, version 3, 30 November 2026 (snapshot taken 2026-11-30T18:56:47Z). Version 3 adds a second reference assembly (the version used by most tools) next to the accession of the freeze table.
+Design note, version 4, 30 November 2026 (snapshot taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 2026-12-01T02:45:55Z). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, grouped by accession version.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 - `tracker/tracker_products.tsv`: the product definitions, one row per product.
 - `tracker/tracker_template.html`: the page template.
 - `tracker/test_tracker_page.js`: page checks run with node and jsdom.
-- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
+- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `accession_versions.tsv`, one row per assembly version that holds a deposit; `version_conflicts.tsv`, one row per pair of versions of one assembly that both hold a deposit; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
 
 ## What the page shows
 
@@ -24,6 +24,8 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 | Deposits and changes | Files added, removed or modified since the previous snapshot; deposits by month |
 | Definitions | The rules below, as shown to readers |
 
+Under the third position of the switch (no reference), the Overview counts versions, the Assemblies tab has one row per assembly version, and the mismatch tab becomes "Version conflicts". See "View without a reference" below.
+
 ## Reference assembly
 
 Every status is relative to a reference accession. A switch at the top of the page chooses between two:
@@ -32,6 +34,34 @@ Every status is relative to a reference accession. A switch at the top of the pa
 - **Version used by most tools.** The assembly version on which the largest number of tools deposited a current product. Accessions with the same nuclear sequences (a GenBank accession and its RefSeq twin) count as one version, each tool counts once, a tie goes to the latest release, and a file named by ToLID counts for the version that holds most of its sequence IDs.
 
 The rows of the page are the assemblies of the freeze table in both cases.
+
+## View without a reference
+
+The third position of the switch, "none (group by accession version)", takes no accession as the reference and computes no status. The page then lists one row per assembly version that holds at least one current product. Legacy runs are left out.
+
+- Accessions with the same nuclear sequences count as one version, as for the most used version.
+- A file named by accession belongs to the version in its name.
+- A file named by ToLID is placed on the version that holds most of its sequence IDs. When several versions hold them equally, the file is shown on each of them, and a version that would hold only such files is not listed.
+- The freeze table still gives the species names and lineages, and it groups the versions of one assembly: an accession belongs to an assembly when it is in the NCBI revision history of the table accession, or when NCBI gives it the same species. The accession in the table is marked on its row and has no other effect.
+- Deposits that match no freeze assembly are listed as rows of their own.
+
+### Version conflicts
+
+An assembly has a conflict when its current deposits are on more than one version. The "Version conflicts" tab has one row per pair of such versions; A is the version released first. The builder compares the two versions with the record-by-record comparison of the status rules, applied in both directions, and each row states:
+
+- whether the two accessions are versions of one assembly (both in the NCBI revision history of the freeze-table accession, or same accession number); otherwise the tracker treats them as separate assemblies of the species;
+- the share of the nuclear bp of each version that lies in sequence records found in both;
+- the sequences that have another accession version in the other assembly, and the sequences found in one version only;
+- whether one version holds every nuclear sequence of the other. If it does, an annotation made on the larger version covers the smaller one once the further sequences are dropped. If neither does, an annotation made on one version does not cover the whole of the other.
+
+The same sentences are written to the `explanation` column of `version_conflicts.tsv`.
+
+### Snapshot, no reference
+
+- 627 versions hold a deposit, for 577 freeze assemblies: 528 assemblies have all deposits on one version, 48 on two and 1 on three (mCanLup2). One further row is the NGSEP run that matches no freeze assembly (mCanLor1).
+- 49 assemblies have a conflict, in 51 pairs of versions. 39 pairs are versions of one assembly and 12 are separate assemblies of the species.
+- In 27 pairs the two versions share no sequence record. In 22 neither version holds every nuclear sequence of the other. In 2 one version holds every nuclear sequence of the other (T2T-MFA8v1.0 and mCasCan1).
+- RM2 2.0.8, EDTA and Pantera are together on one version for 390 assemblies. For 24 more, the three exist but only across several versions.
 
 ## Definition of usable
 
@@ -115,7 +145,8 @@ A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Limits
 
-- The page was checked with jsdom (18 checks, including agreement of the page counts with the TSV tables under both references and rendering from a non-bucket origin). It was not opened in a browser in this session, so layout and styling are unverified.
+- The page was checked with jsdom (26 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried.
+- The view without a reference still depends on the freeze table to decide which accessions belong to one assembly.
 - A deposit is detected by file name. An empty or truncated file counts as deposited.
 - The content check of accession-named files reads 128 kb per file; it cannot show that every sequence in a file belongs to the stated assembly.
 - "Unchanged" rests on INSDC accession.version identity; no sequence was downloaded or compared.
