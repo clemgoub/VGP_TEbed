@@ -205,29 +205,117 @@ the error to a warning).
 
 ## Deposition tracker
 
-The tracker page shows, for each assembly of the VGP freeze, which repeat
-annotation products are on GenomeArk and which assembly accession each one was
-run on. A switch at the top of the page sets the reference accession (the one in
-the freeze table, or the version most tools ran on) or removes it. Without a
-reference, each cell is coloured by the collection of the name its file carries
-(GenBank accession, RefSeq accession, or ToLID) and shaded by version, and the
-page explains how the versions of an assembly differ. A GitHub Actions workflow (`.github/workflows/tracker.yml`) rebuilds the
-page every Monday and publishes it at <https://clemgoub.github.io/VGP_TEbed/>.
+The tracker is a web page that shows, for each assembly of the VGP freeze, which
+repeat annotation products are on GenomeArk and which assembly accession each
+one was run on: <https://clemgoub.github.io/VGP_TEbed/>. A GitHub Actions
+workflow (`.github/workflows/tracker.yml`) rebuilds and publishes it every
+Monday at 06:17 UTC. The date of the snapshot is at the top of the page.
 
-To build and check the page locally:
+The page has a Definitions tab with the status rules. The design choices and the
+counts of the first snapshots are in [docs/TRACKER.md](docs/TRACKER.md).
+
+### Reading the page
+
+The switch at the top sets what a deposit is compared with. It has three
+positions:
+
+| Position | Rows | What a cell shows |
+|---|---|---|
+| accession in the freeze table | one per freeze assembly | status of the deposit against the accession in the freeze table |
+| version used by most tools | one per freeze assembly | the same status against the version that most tools ran on |
+| none (colour by collection and version) | one per freeze assembly | no status: the colour gives the collection of the name the file carries (GenBank, RefSeq, ToLID) and the shade gives the version |
+
+Under the first two positions, an annotation is "usable" when every nuclear
+sequence of the reference accession is the same record in the assembly the tool
+ran on. Under the third, the page compares nothing with a reference. It shows
+where the files are, and the "Version conflicts" tab explains how two versions
+of one assembly differ when the tools are split between them.
+
+The page also has these controls:
+
+- A click on a coloured cell or on an assembly ID opens a panel with the
+  evidence: accession, assembly comparison, file link, date. Escape closes it.
+- A click on a column header sorts the grid. A second click reverses the order.
+- The "libraries" and "legacy runs" boxes add columns. Legacy runs never count
+  in the totals.
+- The tool-set boxes on the Overview decide which products the "complete"
+  counts and filters refer to.
+- The address keeps the tab and the switch position, so a view can be shared
+  as a link, for example
+  <https://clemgoub.github.io/VGP_TEbed/#mismatch;by_version>. The tab names are
+  `overview`, `assemblies`, `mismatch`, `changes` and `methods`; the switch
+  positions are `most_used` and `by_version`.
+
+### Tables
+
+The page header links to the tables that the builder writes next to it. The
+"Download" button on the Assemblies tab gives the current view as a TSV file.
+
+| File | One row per |
+|---|---|
+| `deposition_status.tsv` | reference, assembly, product and deposit, with the status and the reason |
+| `version_mismatches.tsv` | reference, assembly and accession other than the reference |
+| `reference_versions.tsv` | assembly, with the freeze-table accession and the most used version |
+| `accession_versions.tsv` | assembly version that holds a deposit, with its tools and products |
+| `version_conflicts.tsv` | pair of versions of one assembly, with an `explanation` column |
+| `snapshot_listing.tsv` | object of the bucket listing (used for the change log of the next build) |
+
+### Building it locally
 
 ```bash
 python tracker/build_tracker.py --out site --cache .tracker-cache
 npm install --no-save jsdom && node tracker/test_tracker_page.js site
 ```
 
-The first command writes `site/index.html` and the TSV tables it links to. The
-second loads the page in jsdom and compares its counts with those tables. A
-first build takes about 20 minutes: the builder requests the sequence records of
-each assembly from NCBI and reads the NGSEP files in full. Later builds reuse
-`.tracker-cache`. The builder needs only the Python standard library and does
-not import `vgptrack`. The status rules and the definition of a usable
-annotation are in [docs/TRACKER.md](docs/TRACKER.md).
+The first command writes `site/index.html` and the tables. The second loads the
+page in jsdom and compares its counts with the tables (27 checks). To look at
+the result, serve the folder and open <http://localhost:8000>:
+
+```bash
+python -m http.server 8000 --directory site
+```
+
+- The builder needs Python 3 and nothing outside the standard library. It does
+  not import `vgptrack`.
+- A first build takes about 20 minutes: the builder requests the sequence
+  records of each assembly from NCBI (4 requests per second, no API key) and
+  reads the NGSEP files in full. Later builds reuse `.tracker-cache`; one took
+  11 seconds on a laptop.
+- `--previous <older site>/snapshot_listing.tsv` fills the "Deposits and
+  changes" tab with the files added, removed or modified since that snapshot.
+- `--no-content-check` skips reading the annotation files. Files named by
+  ToLID then cannot be assigned to an assembly version.
+- The checks need a recent Node. Node 18 fails to load the current jsdom;
+  Node 22 (the workflow's version) and Node 24 work.
+
+### Adding a tool or a product
+
+Add one row to `tracker/tracker_products.tsv`. The builder recognises a product
+by matching `regex` against the object key under
+`downstream_analyses/repeats/`.
+
+| Column | Meaning |
+|---|---|
+| `product_id`, `short` | identifier and column label |
+| `tool`, `tool_label`, `version` | products of one tool share `tool`; the version comes from the directory name |
+| `kind` | `annotation` (has coordinates) or `library` |
+| `tier` | `track` (genome annotations), `library`, or `legacy` (shown on request, never counted) |
+| `id_type` | `acc` when the file name carries an accession, `tolid` when it carries a ToLID |
+| `content` | `sample` reads the first and last 64 kb, `full` reads the whole file (needed for `tolid`), `none` reads nothing |
+| `regex` | pattern with a named group `acc` or `tolid` |
+
+### Maintenance
+
+- **Run it by hand:** Actions > Repeat annotation tracker > Run workflow.
+- **Schedule stops:** GitHub disables scheduled workflows after 60 days without
+  repository activity. A manual run turns the schedule back on.
+- **Slow run:** GitHub drops a workflow cache that was not used for 7 days, so a
+  run can start from an empty cache and take about 20 minutes.
+- **Freeze table:** the builder reads `VGP_freeze1.3_04-20-26.csv` from
+  GenomeArk at each run. A new freeze file needs its name changed in
+  `FREEZE_KEY` at the top of `tracker/build_tracker.py`.
+- **Not live:** the page is a snapshot. It cannot list the bucket itself when
+  it is served outside GenomeArk.
 
 ## How it works
 
