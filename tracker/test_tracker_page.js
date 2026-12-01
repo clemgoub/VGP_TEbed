@@ -57,6 +57,41 @@ ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'sorting keeps all rows'
   const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
   ok(+d.querySelector('#kset').textContent === nset, 'switching back restores the freeze-table counts');
 }
+// third position of the switch: no reference, cells coloured by collection (GenBank, RefSeq, ToLID) and shaded by version
+{
+  const vers = tsv('accession_versions.tsv'), conf = tsv('version_conflicts.tsv');
+  const radio = d.querySelector('input[name=ref][value=by_version]'); radio.checked = true; radio.dispatchEvent(new w.Event('change'));
+  const orph = [...d.querySelectorAll('#vorph tr')].slice(1);          // deposits that match no freeze-table assembly
+  ok(d.querySelectorAll('#grid tbody tr').length === nsp + orph.length, 'no reference: grid has ' + nsp + ' assembly rows plus ' + orph.length + ' outside the freeze table');
+  const perProd = {};
+  for (const r of vers) for (const p of r.products.split(',').filter(Boolean)) (perProd[p] = perProd[p] || new Set()).add(r.assembly_id);
+  const bad3 = [];
+  d.querySelectorAll('tr.vprow').forEach(tr => {
+    const p = tr.dataset.p, n = +tr.querySelector('.nv').textContent, name = tr.cells[0].textContent;
+    const o = orph.filter(x => [...x.querySelectorAll('.chip')].some(c => c.textContent === name)).length, t = (perProd[p] || new Set()).size;
+    if (n !== t + o) bad3.push(p + ' page=' + n + ' tsv=' + t + '+' + o);
+  });
+  ok(d.querySelectorAll('tr.vprow').length > 0 && bad3.length === 0, 'no reference: assemblies per product match accession_versions.tsv ' + bad3.join(', '));
+  // collection of each cell against the run accessions of deposition_status.tsv
+  const badc = [];
+  for (const [pid, coll, pre] of [['edta_gff', 'gcf', 'GCF_'], ['edta_gff', 'gca', 'GCA_'], ['rm2_out', 'gca', 'GCA_'], ['pantera_out', 'gcf', 'GCF_']]) {
+    const want = new Set(status.filter(r => r.product === pid && r.run_on.startsWith(pre)).map(r => r.assembly_id)).size;
+    const col = [...d.querySelectorAll('#grid thead th.p')].findIndex(th => th.dataset.k === 'p:' + pid);
+    const got = [...d.querySelectorAll('#grid tbody tr')].filter(tr => tr.querySelector('a.sp') && (tr.cells[5 + col].dataset.c || '').split(' ').includes(coll)).length;
+    if (got !== want) badc.push(pid + ' ' + coll + ' page=' + got + ' tsv=' + want);
+  }
+  ok(badc.length === 0, 'no reference: GenBank and RefSeq cells match the run accessions of deposition_status.tsv ' + badc.join(', '));
+  const nmulti = new Set(vers.filter(r => +r.versions_with_deposits > 1).map(r => r.assembly_id)).size;
+  ok(+d.querySelector('#kmulti').textContent === nmulti, 'no reference: ' + nmulti + ' assemblies have deposits on several versions');
+  ok(d.querySelectorAll('#vc tr').length - 1 === conf.length, 'no reference: conflict table has ' + conf.length + ' rows');
+  ok([...d.querySelectorAll('#vc td.why')].every(td => td.textContent.length > 40), 'no reference: every conflict row carries an explanation');
+  d.querySelector('#ff').value = 'v_multi'; d.querySelector('#ff').dispatchEvent(new w.Event('change'));
+  ok(d.querySelectorAll('#grid tbody tr').length === nmulti && d.querySelectorAll('#grid tbody tr.multi').length === nmulti, 'no reference: the filter lists the ' + nmulti + ' assemblies with several versions');
+  d.querySelector('#grid tbody tr.multi td.c:not(.absent)').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  ok(d.querySelector('#drawer').classList.contains('on') && /How the versions differ/.test(d.querySelector('#drawer').textContent), 'no reference: clicking a cell opens the versions of the assembly and their differences');
+  const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
+  ok(+d.querySelector('#kset').textContent === nset && d.querySelectorAll('#grid tbody tr').length === nsp && d.querySelector('#ff').options.length === 7, 'switching back from the view without a reference restores the freeze-table page');
+}
 // live listing (same-origin situation emulated: node fetch has no CORS)
 w.fetch = (...a) => fetch(...a);
 (async () => {
