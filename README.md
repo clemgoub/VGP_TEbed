@@ -73,7 +73,7 @@ choose the summaries of an assembly:
 |---|---|---|
 | `core_required` | RepeatModeler2 (2.0.8 or later), EDTA, Pantera | all three must have run for a Core summary |
 | `core` | FasTAN, TRF, WM+SDust | counted in Core when run |
-| `extension` | fastLTR, LTRDeNovo, Satellome, REPET | counted in Complete only |
+| `extension` | fastLTR, NGSEP, Satellome, REPET | counted in Complete only |
 
 - Core counts the tools of the first two tiers.
 - Complete counts every tool run. The build writes it for a lane only when
@@ -119,7 +119,7 @@ downloads every input from GenomeArk, or from the assembly's UCSC GenArk track
 set for TRF and WM+SDust, and converts it to BED16, so the build reads no
 local input file.
 
-We left LTRDeNovo out of the goby build. In its GenomeArk file, 3,309 of 7,284
+We left NGSEP out of the goby build. In its GenomeArk file, 3,309 of 7,284
 rows sit on sequences of another accession, and we do not yet know whether the
 run held every sequence of `GCA_951799975.1`.
 
@@ -148,7 +148,7 @@ tracks are final, and serve the hubs from GenomeArk until then.
 ### Figures from an earlier build
 
 The figures in this section come from a build with six tools (RepeatModeler2,
-EDTA, Pantera, FasTAN, fastLTR, LTRDeNovo) and one summary. They have not been
+EDTA, Pantera, FasTAN, fastLTR, NGSEP) and one summary. They have not been
 recomputed for the Core and Complete summaries.
 
 | | |
@@ -171,7 +171,7 @@ Per-tool coverage, and the fraction no other tool calls:
 | Pantera | 229.1 Mb | 2.2 Mb |
 | FasTAN | 96.3 Mb | 32.5 Mb |
 | fastLTR | 10.6 Mb | 0.01 Mb |
-| LTRDeNovo | 5.7 Mb | 0.15 Mb |
+| NGSEP | 5.7 Mb | 0.15 Mb |
 
 Adding tools in that order, the union saturates: 409.0 → 428.8 → 431.3 → 463.8
 → 463.9 → 464.0 Mb. Only FasTAN adds substantial new territory (+32.5 Mb),
@@ -182,13 +182,13 @@ most independent *support* per bp.
 
 The two LTR specialists behave very differently. fastLTR adds almost no
 territory but 98.1% of what it calls falls on loci the summary independently
-classifies as LTR — corroboration rather than extension. LTRDeNovo overlaps
+classifies as LTR — corroboration rather than extension. NGSEP overlaps
 fastLTR at a Jaccard of only 0.102 (73.4% of its bp are not called by fastLTR
 at all), yet just 37.3% of its territory is classified LTR by the consensus.
 That figure splits sharply by detection method — 85.4% for its 228 structural
 calls, 13.7% for its 2,876 homology calls — which is documented in
 [docs/LTRDENOVO.md](docs/LTRDENOVO.md) and is worth understanding before
-treating an LTRDeNovo homology call as an LTR annotation.
+treating an NGSEP homology call as an LTR annotation.
 
 Support is broadly distributed: 110 Mb rests on a single tool, 135 Mb on two,
 185 Mb on three, 32 Mb on four, 1.6 Mb on five, and 0.01 Mb on all six.

@@ -1,6 +1,6 @@
 # GenArk-derived tracks: TRF (simpleRepeat) and WindowMasker (WM + SDust)
 
-Unlike the locally-supplied inputs (Pantera, LTRDeNovo, Satellome), both of
+Unlike the locally-supplied inputs (Pantera, NGSEP, Satellome), both of
 these download straight from the assembly's public GenArk directory — they are
 the first inputs that are fully rebuildable for **any** VGP assembly with no
 local files:

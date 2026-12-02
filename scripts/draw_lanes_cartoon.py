@@ -259,7 +259,7 @@ def main(out):
         "outside its tandem scope.",
         "    No 'TE vs tandem' conflict is recorded, and the combined element "
         "runs 5-45 without a cut at 42. The hover names FasTAN as not counted.",
-        "3. N (eligible tools) depends on the class: LTRDeNovo is LTR-only, so "
+        "3. N (eligible tools) depends on the class: NGSEP is LTR-only, so "
         "the DNA/hAT locus reads '1 of 3 eligible TE tools'.",
         "4. Elements with no base where every eligible tool overlaps have no "
         "thick core (thickStart = thickEnd).",
