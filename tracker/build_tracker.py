@@ -972,6 +972,48 @@ def write_tables(data, out):
                         n_ok(a['cells']) if a else n_ok(s['cells'])])
 
 
+def tool_state(s, tool, P):
+    """The deposits of one tool for one assembly, judged against the reference of s.
+
+    The tool is judged on its genome annotation where one is deposited, otherwise on its library.
+    action: 'none' (usable), 'rerun' (deposit on another version or assembly), 'check' (ToLID-named file that
+    lacks chromosomes of the reference, or an assembly that could not be identified), 'run' (no deposit).
+    """
+    ps = [p for p in P.values() if p['tool'] == tool and p['tier'] != 'legacy']
+    ann = [p for p in ps if p['kind'] == 'annotation' and s['cells'].get(p['product_id'])]
+    lib = [p for p in ps if p['kind'] != 'annotation' and s['cells'].get(p['product_id'])]
+    use = ann or lib
+    if not use:
+        return {'verdict': 'absent', 'action': 'run', 'rec': None, 'product': None, 'products': []}
+    p = min(use, key=lambda x: RANK[s['cells'][x['product_id']][0]['verdict']])
+    r = s['cells'][p['product_id']][0]
+    action = 'none' if r['verdict'] in USABLE else 'check' if r['verdict'] in ('incomplete', 'unverified', 'unknown') else 'rerun'
+    return {'verdict': r['verdict'], 'action': action, 'rec': r, 'product': p, 'products': ann + lib}
+
+
+def write_rerun_lists(data, out):
+    """rerun_lists.tsv: per reference and tool, the assemblies whose deposit is not usable on the reference accession."""
+    P = {p['product_id']: p for p in data['products']}
+    tools = list(dict.fromkeys(p['tool'] for p in data['products'] if p['tier'] != 'legacy'))
+    label = {p['tool']: p['tool_label'] for p in data['products']}
+    with open(os.path.join(out, 'rerun_lists.tsv'), 'w') as f:
+        w = csv.writer(f, delimiter='\t', lineterminator='\n')
+        w.writerow(['reference', 'tool', 'tool_label', 'assembly_id', 'lineage', 'scientific_name', 'english_name', 'genome_size_bp',
+                    'target_accession', 'ran_on', 'status', 'action', 'judged_product', 'deposited_products', 'note', 'url'])
+        for reference in data['references']:
+            for tool in tools:
+                for s0 in data['species']:
+                    s = view(s0, reference)
+                    t = tool_state(s, tool, P)
+                    if t['action'] == 'none':
+                        continue
+                    r = t['rec'] or {}
+                    w.writerow([reference, tool, label[tool], s['id'], s['lineage'], s['sci'], s['name'], s.get('length') or '', s['acc'],
+                                r.get('run_acc') or r.get('run_id') or '', t['verdict'], t['action'],
+                                t['product']['product_id'] if t['product'] else '', ','.join(p['product_id'] for p in t['products']),
+                                r.get('why', 'No current deposit of this tool for the assembly.'), data['bucket'] + r['key'] if r else ''])
+
+
 def write_page(data, template, out_html):
     with open(template) as f:
         html = f.read()
@@ -994,6 +1036,7 @@ def main():
     with open(os.path.join(a.out, 'tracker_data.json'), 'w') as f:
         json.dump(data, f, separators=(',', ':'))
     write_tables(data, a.out)
+    write_rerun_lists(data, a.out)
     write_page(data, a.template, os.path.join(a.out, 'index.html'))
 
 

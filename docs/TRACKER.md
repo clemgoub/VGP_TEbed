@@ -1,6 +1,6 @@
 # GenomeArk deposition tracker for VGP repeat annotations
 
-Design note, version 4, 30 November 2026 (snapshot taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 1 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version.
+Design note, version 5, 2 December 2026 (snapshot of the two references taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 1 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version. Version 5 adds the re-run lists by tool.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 - `tracker/tracker_products.tsv`: the product definitions, one row per product.
 - `tracker/tracker_template.html`: the page template.
 - `tracker/test_tracker_page.js`: page checks run with node and jsdom.
-- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `accession_versions.tsv`, one row per assembly version that holds a deposit; `version_conflicts.tsv`, one row per pair of versions of one assembly that both hold a deposit; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
+- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `accession_versions.tsv`, one row per assembly version that holds a deposit; `version_conflicts.tsv`, one row per pair of versions of one assembly that both hold a deposit; `rerun_lists.tsv`, one row per reference, tool and assembly whose deposit is missing or not usable; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
 
 ## What the page shows
 
@@ -20,7 +20,8 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 |---|---|
 | Overview | Counts per product and status, usable annotations by lineage, a tool-set selector (how many assemblies have all selected products usable), sequence-name style and header versions of the files |
 | Assemblies | The assembly by product grid, with search, lineage and status filters, sorting, optional library and legacy columns, TSV download. A click on a cell opens the evidence: accession, assembly comparison, file link, date |
-| Assembly version mismatches | One row per assembly and non-freeze accession with the sequence-level comparison and the resulting status; freeze accessions superseded or suppressed at NCBI; deposits that match no freeze assembly |
+| Assembly version mismatches | One row per assembly and non-freeze accession with the sequence-level comparison and the resulting status, with filters by status, tool and product kind; freeze accessions superseded or suppressed at NCBI; deposits that match no freeze assembly |
+| Re-run lists by tool | For one tool, the assemblies to run again or to check, with the accession to run on; TSV and accession-list downloads. See "Re-run lists by tool" below |
 | Deposits and changes | Files added, removed or modified since the previous snapshot; deposits by month |
 | Definitions | The rules below, as shown to readers |
 
@@ -86,6 +87,25 @@ The comparison reads the NCBI sequence records of both assemblies. A record with
 
 Two further checks read the files themselves. For accession-named annotation files, the first and last 64 kb are read and the sequence IDs are looked up in the freeze assembly and its twin (a spot check). ToLID-named files (NGSEP) are read in full, because the name carries no assembly version.
 
+## Re-run lists by tool
+
+The "Re-run lists by tool" tab gives, for one tool, the assemblies on which the tool has to be run again and the accession to run it on. That target is the reference accession chosen with the switch, so the list changes with the reference. Without a reference the tab shows no list.
+
+The list uses the genome annotation of the tool where one is deposited for the assembly, and its library otherwise. Legacy runs are left out. The status of that deposit gives the action:
+
+| Action | When |
+|---|---|
+| none | status direct or equivalent (usable) |
+| rerun | status near equivalent, partial or not comparable: the deposit is on another version or assembly |
+| check | status incomplete (ToLID-named file lacking chromosomes of the reference), unverified or unknown |
+| run | the tool has no current deposit for the assembly |
+
+The tab has a summary table with one row per tool (usable, re-run, check coverage, no deposit), a tool selector, an action filter, a search box and two downloads: the list as TSV, and the target accessions as plain text.
+
+`rerun_lists.tsv` holds the same rows for every tool and both references. Assemblies whose action is "none" are not written. Its columns are `reference`, `tool`, `tool_label`, `assembly_id`, `lineage`, `scientific_name`, `english_name`, `genome_size_bp`, `target_accession`, `ran_on`, `status`, `action`, `judged_product`, `deposited_products`, `note` and `url`.
+
+The rule is written twice: in `tool_state()` in `build_tracker.py` and in `toolState()` in `tracker_template.html`. One page check compares the two for every tool, filter and reference, so a change to one needs the same change in the other.
+
 ## Snapshot, reference = freeze table
 
 Genome annotation products, best deposit per assembly (of 579):
@@ -150,7 +170,7 @@ A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Limits
 
-- The page was checked with jsdom (27 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried.
+- The page was checked with jsdom (31 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, agreement of the re-run lists with `rerun_lists.tsv`, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried. The re-run tab was viewed at desktop width only.
 - The view without a reference still depends on the freeze table to decide which accessions belong to one assembly.
 - A deposit is detected by file name. An empty or truncated file counts as deposited.
 - The content check of accession-named files reads 128 kb per file; it cannot show that every sequence in a file belongs to the stated assembly.

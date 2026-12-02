@@ -310,13 +310,83 @@ The page also has these controls:
 - A click on a column header sorts the grid. A second click reverses the order.
 - The "libraries" and "legacy runs" boxes add columns. Legacy runs never count
   in the totals.
+- The "Re-run lists by tool" tab lists, for one tool, the assemblies to run
+  again and the accession to run on. That accession is the reference chosen
+  with the switch, so the tab needs one of the first two positions.
 - The tool-set boxes on the Overview decide which products the "complete"
   counts and filters refer to.
 - The address keeps the tab and the switch position, so a view can be shared
   as a link, for example
   <https://clemgoub.github.io/VGP_TEbed/#mismatch;by_version>. The tab names are
-  `overview`, `assemblies`, `mismatch`, `changes` and `methods`; the switch
+  `overview`, `assemblies`, `mismatch`, `rerun`, `changes` and `methods`; the switch
   positions are `most_used` and `by_version`.
+
+### Depositing data
+
+The tracker recognises a deposit by its path in the bucket and reads the
+assembly from the file name. Upload access to GenomeArk is not covered here.
+
+**Which accession to run on.** The "Re-run lists by tool" tab and
+`rerun_lists.tsv` give, for each tool and assembly, the accession to run on.
+It is the reference chosen with the switch. The accessions of the freeze table
+are in the `Accession` column of `VGP_freeze1.3_04-20-26.csv`. A GenBank
+accession and its RefSeq twin count as one version when their nuclear
+sequences are the same records.
+
+**Where the files go.** All paths are under `downstream_analyses/repeats/`.
+The tracker sees a file only when its path matches one of the patterns below.
+A file with another name or in another directory is not listed until a row is
+added to `tracker/tracker_products.tsv` (see "Adding a tool or a product").
+
+| Product | Path |
+|---|---|
+| RM2 2.0.8 .out | `systematic_annotations/RepeatModeler-v2.0.8/RepeatMasker/<accession>.fa.out` |
+| RM2 library | `systematic_annotations/RepeatModeler-v2.0.8/fasta/<accession>-families.fa` |
+| EDTA gff3 | `systematic_annotations/EDTA-v2.3.2/<accession>/<accession>.fa.mod.EDTA.TEanno.gff3` |
+| EDTA library | `systematic_annotations/EDTA-v2.3.2/<accession>/<accession>.fa.mod.EDTA.TElib.fa` |
+| Pantera .out | `panteraGA/<accession>/<accession>.<text>.panteraGA.fa.out.gz` |
+| Pantera library | `panteraGA/<accession>/<accession>.<text>-pantera-pass.fa` or `.fa.gz` |
+| FasTAN bed | `FasTAN/<accession>.fa.tan.1aln.bed` |
+| NGSEP gff | `systematic_annotations/NGSEPLTRSv511/<ToLID>_NGSEPLTRS.gff` |
+| NGSEP library | `systematic_annotations/NGSEPLTRSv511/<ToLID>_NGSEPLTRS_conservedTEs.fa` |
+| FastLTR .out | `systematic_annotations/FastLTR-RepeatMasker/<accession>.fa.mod.out` |
+| FastLTR library | `systematic_annotations/FastLTR/<directory>/<accession>/<name>.fasta` |
+| LTR_retriever library | `systematic_annotations/LTR_retriever/<accession>/<accession>.fa.mod.LTRlib.fa` |
+
+**Documenting the assembly version.**
+
+- Write the full accession with its version in the file name:
+  `GCA_009914755.4`, not `GCA_009914755`. The patterns do not match an
+  accession without a version.
+- Run the tool on the FASTA of that accession and keep its sequence names
+  unchanged. For an annotation file named by accession, the tracker reads the
+  first 64 kb, and the last 64 kb when the file is not compressed. It looks
+  the sequence IDs up in the freeze assembly and its twin. GenBank and RefSeq
+  IDs are both recognised.
+- A new assembly version gets a new file under the new accession. Do not
+  replace the content of a file and keep the old name.
+- A file named by ToLID carries no assembly version. The tracker reads such a
+  file in full and compares its sequence IDs with the chromosomes of the
+  reference. A chromosome without any call then looks the same as a chromosome
+  that was not run, and the file is reported as "incomplete". A file named by
+  accession is not read in full and cannot get that status.
+
+**Documenting the tool version.**
+
+- The tracker takes the tool version from the directory name
+  (`RepeatModeler-v2.0.8`, `EDTA-v2.3.2`, `NGSEPLTRSv511`). A new tool version
+  goes in a new directory, with a new row in `tracker/tracker_products.tsv`.
+- Keep the header that the tool writes. The tracker reads the version from the
+  header of EDTA gff3 files (`annotated by EDTA v…`) and reports it in the
+  `header_version` column of `deposition_status.tsv`. On 30 November 2026,
+  533 of 547 EDTA headers stated v2.3.1 in the directory named `EDTA-v2.3.2`.
+  The tracker reads no version from the header of the other tools.
+
+**After the deposit.** The page is rebuilt every Monday, or by hand (see
+"Maintenance"). The "Deposits and changes" tab lists the files added since the
+previous snapshot. The cell of the assembly shows the status of the new file,
+and a click on it opens the evidence. A file that does not appear matched no
+pattern.
 
 ### Tables
 
@@ -330,6 +400,7 @@ The page header links to the tables that the builder writes next to it. The
 | `reference_versions.tsv` | assembly, with the freeze-table accession and the most used version |
 | `accession_versions.tsv` | assembly version that holds a deposit, with its tools and products |
 | `version_conflicts.tsv` | pair of versions of one assembly, with an `explanation` column |
+| `rerun_lists.tsv` | reference, tool and assembly whose deposit is missing or not usable, with the action and the target accession |
 | `snapshot_listing.tsv` | object of the bucket listing (used for the change log of the next build) |
 
 ### Building it locally
@@ -340,7 +411,7 @@ npm install --no-save jsdom && node tracker/test_tracker_page.js site
 ```
 
 The first command writes `site/index.html` and the tables. The second loads the
-page in jsdom and compares its counts with the tables (27 checks). To look at
+page in jsdom and compares its counts with the tables (31 checks). To look at
 the result, serve the folder and open <http://localhost:8000>:
 
 ```bash
