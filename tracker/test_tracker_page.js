@@ -57,6 +57,38 @@ ok(d.querySelectorAll('#grid tbody tr').length === nsp, 'sorting keeps all rows'
   const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
   ok(+d.querySelector('#kset').textContent === nset, 'switching back restores the freeze-table counts');
 }
+// re-run lists by tool, under both references, against rerun_lists.tsv
+{
+  const rer = tsv('rerun_lists.tsv'), ev = (sel, type, val) => { const e = d.querySelector(sel); if (val !== undefined) e.value = val; e.dispatchEvent(new w.Event(type)); };
+  const tools = [...d.querySelectorAll('#rrtool option')].map(o => o.value), badr = [];
+  for (const refn of ['freeze_table', 'most_used']) {
+    const radio = d.querySelector('input[name=ref][value=' + refn + ']'); radio.checked = true; radio.dispatchEvent(new w.Event('change'));
+    for (const t of tools) {
+      ev('#rrtool', 'change', t);
+      for (const [f, acts] of [['all', ['rerun', 'check', 'run']], ['todo', ['rerun', 'check']], ['rerun', ['rerun']], ['run', ['run']]]) {
+        ev('#rract', 'change', f);
+        const want = rer.filter(r => r.reference === refn && r.tool === t && acts.includes(r.action)).map(r => r.assembly_id + '|' + r.target_accession + '|' + r.status).sort().join(',');
+        const got = [...d.querySelectorAll('#rrt tr')].slice(1).map(tr => tr.cells[0].textContent + '|' + tr.cells[4].textContent + '|' + tr.cells[6].textContent.replace(' ', '_')).sort().join(',');
+        if (want !== got) badr.push(refn + ' ' + t + ' ' + f);
+      }
+      const row = d.querySelector('#rrsum tr[data-tool=' + t + ']'), n = a => rer.filter(r => r.reference === refn && r.tool === t && r.action === a).length;
+      if (+row.querySelector('.rr-rerun').textContent !== n('rerun') || +row.querySelector('.rr-check').textContent !== n('check') || +row.querySelector('.rr-run').textContent !== n('run')) badr.push(refn + ' ' + t + ' summary');
+    }
+  }
+  ok(tools.length >= 6 && badr.length === 0, 're-run lists: every tool, filter and reference matches rerun_lists.tsv (' + tools.length + ' tools) ' + badr.join(', '));
+  const back = d.querySelector('input[name=ref][value=freeze_table]'); back.checked = true; back.dispatchEvent(new w.Event('change'));
+  // tool filter and tool search on the mismatch tab
+  const toolOf = Object.fromEntries(statusAll.map(x => [x.product, x.tool]));
+  const withTool = t => mism.filter(r => r.products.split(',').some(p => toolOf[p] === t)).length;
+  ev('#mtool', 'change', 'edta');
+  ok(d.querySelectorAll('#mt tr').length - 1 === withTool('edta'), 'mismatch tab: the tool filter lists the ' + withTool('edta') + ' rows that involve EDTA');
+  ev('#mtool', 'change', ''); ev('#mq', 'input', 'fastan');
+  ok(d.querySelectorAll('#mt tr').length - 1 === withTool('fastan'), 'mismatch tab: searching a tool name lists the ' + withTool('fastan') + ' rows that involve FasTAN');
+  ev('#mq', 'input', '');
+  const nv = d.querySelector('input[name=ref][value=by_version]'); nv.checked = true; nv.dispatchEvent(new w.Event('change'));
+  ok(!d.querySelector('#rrt') && /needs a target accession/.test(d.querySelector('#rerun').textContent), 're-run lists: no list without a reference');
+  back.checked = true; back.dispatchEvent(new w.Event('change'));
+}
 // third position of the switch: no reference, cells coloured by collection (GenBank, RefSeq, ToLID) and shaded by version
 {
   const vers = tsv('accession_versions.tsv'), conf = tsv('version_conflicts.tsv');
