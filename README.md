@@ -12,8 +12,7 @@
 >   labels may change.
 > - Formats, field names and semantics **will change without notice** and
 >   without migration paths.
-> - Only **one assembly** has been processed end to end, with **three of four**
->   intended tools.
+> - Only **one assembly** has been built end to end.
 > - This is **not** the official VGP repeat annotation. It is a transparency
 >   layer showing what existing tools currently say, published while the
 >   official pipeline is being developed.
@@ -45,48 +44,112 @@ evidence.
 
 ## What it produces
 
-A UCSC-style assembly track hub (also loadable in IGV) containing:
+A UCSC track hub (`hub.txt`, `genomes.txt` and one directory per assembly, also
+loadable in IGV). The hub is named "VGP Repeats" and has five entries:
+
+| Entry | What it shows |
+|---|---|
+| **VGP Repeats (core)** | the Core summary, which counts the core tools only |
+| **VGP Repeats (all)** | the same eight tracks, counting every tool run on the assembly; a track has data only where its tool list differs from the Core one |
+| **Tool Support** | per-base number of core tools calling a repeat, with the other tools stacked on top |
+| **Support Fraction** | supporting tools as a fraction of the tools able to call the class, one line per summary |
+| **Repeats by Tool** | each tool's full output, with the tool's own class label kept verbatim |
+
+Each summary holds eight tracks:
 
 | Track | What it shows |
 |---|---|
-| **repeatSeg\<Lane\>** | one feature per change of the supporting-tool set, labelled with the number of tools and coloured by class, lighter where fewer tools agree; hovering gives each tool's class and how deeply they agree |
-| **repeatElem\<Lane\>** | compact view: adjacent compatible segments merged into one feature per element, with thick/thin geometry showing where the tools agree on boundaries |
-| **repeatSupport**, **repeatSupportFrac** | per-base signals at full resolution, not display-merged |
-| **repeatDivergenceHeat** | divergence from the family consensus, RepeatMasker-style shading (dark = 0%, light = 40%+); the quantitative `repeatDivergence.bw` is still built and drives the IGV heatmap |
-| **toolUnique** | intervals called by exactly one tool — where the tools disagree most |
-| **repeat_\<tool\>** | each tool's full unmodified output, with its own class label preserved verbatim |
+| **seg: all / TE / tandem** | one feature per change of the supporting-tool set, labelled with the number of tools and coloured by class, lighter where fewer tools agree; hovering gives each tool's class and how deeply they agree |
+| **elem: all / TE / tandem** | compact view: adjacent compatible segments merged into one feature per element, with thick/thin geometry showing where the tools agree on boundaries |
+| **divergence** | divergence from the family consensus, RepeatMasker-style shading (dark = 0%, light = 40%+) |
+| **single-tool** | intervals called by exactly one tool |
 
-Both summary tracks are built for three lanes (`config/lanes.tsv`): all tools
-except WindowMasker, the TE tools, and the tandem tools. The counts in a lane
-use only that lane's tools.
+### Tiers and summaries
+
+`config/tools.tsv` gives each tool a tier, and the build uses the tiers to
+choose the summaries of an assembly:
+
+| Tier | Tools | Rule |
+|---|---|---|
+| `core_required` | RepeatModeler2 (2.0.8 or later), EDTA, Pantera | all three must have run for a Core summary |
+| `core` | FasTAN, TRF, WM+SDust | counted in Core when run |
+| `extension` | fastLTR, LTRDeNovo, Satellome, REPET | counted in Complete only |
+
+- Core counts the tools of the first two tiers.
+- Complete counts every tool run. The build writes it for a lane only when
+  the lane's tool list differs from Core.
+- Partial replaces both when a `core_required` tool was not run on the
+  assembly. It counts every tool run.
+
+### Lanes
+
+Each summary is built for three lanes (`config/lanes.tsv`): all
+tools, the TE tools, and the tandem tools. The counts in a lane use only that
+lane's tools. WM+SDust is in the all-tools lane only. Its calls have no class,
+so they add support and take no part in the class vote.
+
+### Layouts
+
+With `--layout uniform` (the default) every assembly directory has
+the same file names and the same `trackDb.txt`. A track with no data on an
+assembly is a zero-item file, and `trackDb.txt` sets `hideEmptySubtracks on`.
+With `--layout per-assembly` the build writes only the tracks the assembly has,
+and names the entries "VGP Repeats (core)" and "VGP Repeats (complete)", or
+"VGP Repeats (partial)" alone.
 
 ![The hub on the UCSC Genome Browser](report/ucsc_hub_view.png)
 
-*The hub as served to the UCSC Genome Browser, 49 kb of black goby chr15
-(`OX637609.1`). Top to bottom: **Repeat Summary** (consensus class by colour,
-thick block = the core every eligible tool agreed on, thin = full extent);
-**Tool Support** and **Support Fraction** per-base signals; **Divergence**
-rendered RepeatMasker-style (dark = 0%, light = 40%+); **Single-tool Calls**
-marking where exactly one tool made the call; then all ten per-tool tracks with
-each tool's unmodified output. The disagreement is displayed, not resolved.
-This screenshot predates the summary lanes: its top track is the former single
-Repeat Summary track, which the segment and element tracks replace.*
+*An earlier version of the hub on the UCSC Genome Browser, 49 kb of black goby
+chr15 (`OX637609.1`). Top to bottom: **Repeat Summary** (consensus class by
+colour, thick block = the core every eligible tool agreed on, thin = full
+extent); **Tool Support** and **Support Fraction** per-base signals;
+**Divergence** rendered RepeatMasker-style (dark = 0%, light = 40%+);
+**Single-tool Calls** marking where exactly one tool made the call; then all ten
+per-tool tracks with each tool's unmodified output. This screenshot predates the
+summary lanes and the Core and Complete summaries: its top track is the former
+single Repeat Summary track.*
 
 ## Status
 
-Processed end to end on one assembly: `GCA_951799975.1` (*Gobius niger*, black
-goby), with nine tools: RepeatModeler2, EDTA, Pantera, FasTAN, fastLTR,
-LTRDeNovo, Satellome, and — pulled straight from the assembly's public GenArk
-track set — TRF (simpleRepeat) and WindowMasker (WM + SDust). The GenArk pair
-are the first inputs rebuildable for any VGP assembly with no local files
-(see [docs/GENARK_TRACKS.md](docs/GENARK_TRACKS.md)).
+One assembly is built end to end: `GCA_951799975.1` (*Gobius niger*, black
+goby). `config/tools.tsv` lists ten tools, and the goby build of 2026-12-01
+used nine of them: RepeatModeler2, EDTA, Pantera, FasTAN, fastLTR, REPET, Satellome,
+TRF (simpleRepeat) and WM+SDust (WindowMasker). `scripts/fetch_production_inputs.py`
+downloads every input from GenomeArk, or from the assembly's UCSC GenArk track
+set for TRF and WM+SDust, and converts it to BED16, so the build reads no
+local input file.
 
-Four of the six inputs are rebuildable from public GenomeArk data — see
-[docs/FASTLTR.md](docs/FASTLTR.md) and [docs/EDTA.md](docs/EDTA.md) for the S3
-keys and the converters. Two are supplied locally for now: Pantera, because
-GenomeArk publishes its TE *library* (196 consensus sequences) but not the
-RepeatMasker annotation ([docs/PANTERA.md](docs/PANTERA.md)); and LTRDeNovo,
-which is not on GenomeArk at all ([docs/LTRDENOVO.md](docs/LTRDENOVO.md)).
+We left LTRDeNovo out of the goby build. In its GenomeArk file, 3,309 of 7,284
+rows sit on sequences of another accession, and we do not yet know whether the
+run held every sequence of `GCA_951799975.1`.
+
+All three `core_required` tools ran on the goby, and so did three extension
+tools, so the build wrote a Core and a Complete summary:
+
+| Summary | Lane | Tools | Segments | Elements | Covered |
+|---|---|---|---|---|---|
+| Core | all | 6 | 11,682,148 | 3,651,449 | 507.9 Mb |
+| Core | TE | 3 | 3,899,020 | 2,174,804 | 430.3 Mb |
+| Core | tandem | 2 | 460,205 | 258,110 | 101.1 Mb |
+| Complete | all | 9 | 12,631,475 | 3,641,183 | 514.1 Mb |
+| Complete | TE | 5 | 4,848,627 | 2,201,629 | 439.5 Mb |
+| Complete | tandem | 3 | 461,015 | 257,939 | 101.2 Mb |
+
+The build took 67 minutes and 30.4 GB of memory at its peak on a laptop, and
+`hubCheck` reports no error on the result. We plan to run production builds on
+an HPC cluster.
+
+### Hosting
+
+A test copy of the goby hub is served from GenomeArk. UCSC has
+offered to copy the tracks to its own servers. We will ask for that once the
+tracks are final, and serve the hubs from GenomeArk until then.
+
+### Figures from an earlier build
+
+The figures in this section come from a build with six tools (RepeatModeler2,
+EDTA, Pantera, FasTAN, fastLTR, LTRDeNovo) and one summary. They have not been
+recomputed for the Core and Complete summaries.
 
 | | |
 |---|---|
@@ -135,46 +198,55 @@ These numbers describe **what the tools said**, not what is true. See
 
 ## Quickstart
 
-Requires Python ≥3.10 with pandas and numpy, plus the UCSC utilities
+Requires Python ≥3.10 with pandas, numpy and pyarrow, plus the UCSC utilities
 `bedToBigBed`, `bedGraphToBigWig`, `bigBedInfo` and `hubCheck` on your `PATH`
 (from [hgdownload](https://hgdownload.soe.ucsc.edu/admin/exe/)).
 
-Build a hub from the bundled 1.4 Mb test slice — takes about a second:
+Build a hub from the bundled 1.4 Mb test slice, which takes a few seconds:
 
 ```bash
 python -m vgptrack.cli build \
-    --assembly TESTASM \
+    --assembly GCA_000000000.1 \
     --sizes tests/data/test.chrom.sizes \
     --bed rm2=tests/data/rm2.bed.gz \
     --bed edta=tests/data/edta.bed.gz \
     --bed pantera=tests/data/pantera.bed.gz \
-    --allow-missing \
+    --tool-version rm2=2.0.8 \
+    --test-inputs \
     --out hub --description "test slice"
 ```
 
-`--allow-missing` is needed because the slice predates fastLTR and FasTAN: the
-manifest records `ran=yes` for them, and the build refuses by default to ship a
-documented tool as an empty track. See [Guard against a forgotten
-input](#guard-against-a-forgotten-input).
+`--bed` inputs are fixtures and need `--test-inputs`, which marks the hub as a
+test build. `--assembly` must have the form of a GenBank or RefSeq accession.
 
-Expected output: `9,348 segments over 1,025,484 bp`, `4,048 display features`,
-`hubCheck clean`.
+Expected output: `Core assembly, layout uniform, test build`,
+`9,348 segments over 1,025,484 bp`, `hubCheck: clean`.
 
-On a real assembly, add `--alias` (tools use different sequence-naming
-authorities, so this is effectively required) and `--twobit`:
+A production build reads a run table, one row per tool run on the assembly. The
+fetch script downloads the inputs and writes the table:
 
 ```bash
+A=GCA_951799975.1
+python scripts/fetch_production_inputs.py \
+    --assembly $A --tolid fGobNig1 \
+    --sizes $A.chrom.sizes --alias $A.chromAlias.txt \
+    --out production/$A
+
 python -m vgptrack.cli build \
-    --assembly GCA_951799975.1 \
-    --sizes GCA_951799975.1.chrom.sizes \
-    --alias GCA_951799975.1.chromAlias.txt \
-    --bed rm2=rm2.bed --bed edta=edta.bed --bed pantera=pantera.bed \
-    --out hub --description "Gobius niger (black goby)" \
-    --twobit https://hgdownload.soe.ucsc.edu/hubs/GCA/951/799/975/GCA_951799975.1/GCA_951799975.1.2bit
+    --assembly $A \
+    --sizes $A.chrom.sizes \
+    --alias $A.chromAlias.txt \
+    --runs production/$A/runs.tsv \
+    --out hub --description "Gobius niger (black goby)"
 ```
 
-Adding a tool is a `--bed` argument plus a row in `config/tools.tsv`. Tools in
-the manifest without a `--bed` become empty placeholder tracks automatically.
+`--alias` is needed on a real assembly because the tools name sequences after
+different authorities. The run table columns are `tool_id`, `bed`, `version`,
+`run_accession`, `source_url`, `source_checksum`, `converter` and
+`same_sequences`. A tool with no row is counted as not run.
+
+Adding a tool takes a row in `config/tools.tsv`, a converter in `scripts/` and
+an entry in the fetch script.
 
 ### Viewing in IGV
 
@@ -184,24 +256,24 @@ python -m vgptrack.cli session --hub hub/GCA_951799975.1 --out igv_session.xml
 
 writes an IGV session plus a genome descriptor that streams the reference from
 UCSC GenArk, so there is nothing to download. See [docs/TESTING.md](docs/TESTING.md).
+The session writer still lists the track names used before the Core and
+Complete summaries; it has not been updated.
 
-### Guard against a forgotten input
+### What the build refuses
 
-If `config/tools.tsv` records `ran=yes` for a tool but no `--bed` is given for
-it, `build` aborts:
+A production build stops with an error when:
 
-```
-error: config/tools.tsv records ran=yes for ['pantera'], but no --bed was given,
-       so they would ship as empty tracks and reduce the repeatSupport ceiling.
-```
+- a tool's version is below the `min_version` of `config/tools.tsv`
+  (RepeatModeler2 below 2.0.8);
+- a `source_url` is not under the repository that `config/tools.tsv` names for
+  the tool (`config/production_sources.tsv` lists the prefixes);
+- a `run_accession` is not the assembly and the row has no `same_sequences`
+  statement;
+- `--bed` or `--no-check` is given without `--test-inputs`.
 
-A tool omitted from the command line otherwise ships as a valid, empty,
-zero-feature bigBed — the hub builds, `hubCheck` passes, and the only symptom is
-a `repeatSupport` ceiling one lower than it should be. That is easy to miss, and
-[was missed once](docs/PANTERA.md#history). Resolve it by supplying the input,
-setting `ran=no` in the manifest if the tool genuinely has no coordinates for
-this assembly, or passing `--allow-missing` to build anyway (which downgrades
-the error to a warning).
+The build does not refuse an assembly that lacks a tool. If the missing tool is
+`core_required`, the assembly gets a Partial summary. In the uniform layout the
+tool's own track is then a zero-item file.
 
 ## Deposition tracker
 
@@ -329,7 +401,11 @@ by matching `regex` against the object key under
    it.
 4. **Aggregate into elements** — boundary disagreement is absorbed into BED12
    thick/thin geometry rather than merged away.
-5. **Build tracks** — bigBed/bigWig via the UCSC utilities, validated with
+5. **Plan the summaries** — the tiers of `config/tools.tsv` and the tools run
+   on the assembly give a Core and a Complete summary, or a Partial one.
+   `vgptrack/plan.py` lists every track, its file, its labels and its parent,
+   and the writers and the checks read that list.
+6. **Build tracks** — bigBed/bigWig via the UCSC utilities, validated with
    `hubCheck`.
 
 Full detail in [docs/SPECIFICATION.md](docs/SPECIFICATION.md).
@@ -341,15 +417,16 @@ vgptrack/          pipeline package
   ingest.py        BED16 reading, validation, class harmonization
   segment.py       per-base segmentation and agreement resolution
   summary.py       segment and element summary tracks, per lane
+  plan.py          run table, tiers, Core/Complete/Partial rule, track plan
   hub.py           per-tool tracks, discordance track, hub files
   bigfiles.py      UCSC utility wrappers
   igvsession.py    IGV session/genome writers
   cli.py           command-line driver
-config/            tool manifest, class vocabulary, summary lanes, colours  (data, not code)
+config/            tool manifest and tiers, class vocabulary, summary lanes, display styles, production sources, colours  (data, not code)
 docs/              input format (normative), specification, testing guide, design notes
 tests/data/        1.4 Mb slice for a runnable end-to-end example
-tests/             pytest suite for the summary lanes (`python -m pytest tests`)
-scripts/           tool-output → BED16 converters
+tests/             pytest suite for the summaries and their lanes (`python -m pytest tests`)
+scripts/           tool-output → BED16 converters, production input fetcher
 tracker/           GenomeArk deposition tracker: builder, product table, page template, page checks
 report/, qc/       concordance figures and ingest QC from the goby run
 ```

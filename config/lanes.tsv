@@ -16,11 +16,13 @@
 #   tools         Comma-separated tool_ids from tools.tsv. A tool listed here
 #                 that did not run on an assembly is dropped for that build.
 #
-# WindowMasker is in no lane by default: it stays a per-tool track. To count it
-# in the combined lane, add `windowmasker` to that row. To move a tool between
+# WindowMasker is in the combined lane only. It runs on nearly every assembly
+# and its calls are not specific to a kind of repeat, so it counts toward the
+# all-tool support and stays out of the TE and tandem lanes. Its calls carry
+# no class, so it never votes on the type of repeat. To move a tool between
 # the TE and tandem lanes, move its id between those rows.
 #
 lane_id	track_suffix	noun	short_label	long_label	tools
-combined	Combined		Repeat support	All tools (WindowMasker excluded): support per tool-set segment	rm2,edta,pantera,fastltr,fastan,ltrdenovo,satellome,trf,repet
+combined	Combined		Repeat support	All tools: support per tool-set segment	rm2,edta,pantera,fastltr,fastan,ltrdenovo,satellome,trf,windowmasker,repet
 te	TE	TE	TE tool support	TE tools: support per tool-set segment	rm2,edta,pantera,fastltr,ltrdenovo,repet
 tandem	Tandem	tandem	Tandem support	Tandem tools: support per tool-set segment	fastan,satellome,trf

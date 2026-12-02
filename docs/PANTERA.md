@@ -78,7 +78,8 @@ not published there — so it silently became an empty placeholder track while
 fastLTR took its place. Nothing failed; the build simply shipped a zero-feature
 track and a support ceiling of 4 instead of 5.
 
-`--allow-missing` now exists because of that: a tool with `ran=yes` in
-`config/tools.tsv` and no `--bed` on the command line aborts the build rather
-than shipping empty. See [Guard against a forgotten
-input](../README.md#guard-against-a-forgotten-input).
+The build had a guard against this for a time, with an `--allow-missing` option;
+both are gone. Pantera is now a `core_required` tool: an assembly whose run table
+has no Pantera row gets a Partial summary, and the hover text of the summary
+names the tools that were not run. See [What the build
+refuses](../README.md#what-the-build-refuses).

@@ -249,30 +249,21 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
     argv = ["build", "--assembly", "GCA_000000000.1",
             "--sizes", os.path.join(REPO, "tests", "data", "test.chrom.sizes"),
             "--out", str(tmp_path / "hub"), "--work", str(tmp_path / "work"),
-            "--allow-missing"]
+            "--test-inputs", "--tool-version", "rm2=2.0.8"]
     for tool, path in beds.items():
         argv += ["--bed", f"{tool}={path}"]
-    # build() exits non-zero if any lane check or hubCheck fails
+    # build() exits non-zero if a lane check, a directory check or hubCheck fails
     assert cli.main(argv) == 0
     asm = tmp_path / "hub" / "GCA_000000000.1"
-    for name in ("repeatSegCombined", "repeatSegTE", "repeatSegTandem",
-                 "repeatElemCombined", "repeatElemTE", "repeatElemTandem"):
+    for name in ("repeatSegCoreCombined", "repeatSegCoreTE", "repeatSegAllTE",
+                 "repeatElemCoreCombined", "repeatElemAllCombined"):
         assert (asm / f"{name}.bb").exists(), name
-    assert not (asm / "repeatSummary.bb").exists()
+    assert not (asm / "repeatDivergence.bw").exists()
     trackdb = (asm / "trackDb.txt").read_text()
-    assert "track repeatSegments" in trackdb and "track repeatElements" in trackdb
-    assert "repeatSummary" not in trackdb
-    # all six lane tracks are switched on in the hub and in the IGV session
-    assert trackdb.count("parent repeatSegments on") == 3
-    assert trackdb.count("parent repeatElements on") == 3
-    # per-tool tracks: tool colour (no itemRgb), class-first hover, squish
-    stanza = trackdb.split("track repeat_rm2\n")[1].split("\n\n")[0]
-    assert "itemRgb" not in stanza and "visibility squish" in stanza
-    assert "mouseOver $canonicalClass | $name" in stanza
-    assert cli.main(["session", "--hub", str(asm),
-                     "--out", str(tmp_path / "igv.xml")]) == 0
-    xml = (tmp_path / "igv.xml").read_text()
-    assert xml.count("repeatSeg") == 6 and xml.count('visible="false"') == 0
+    # one top-level composite per summary, no superTrack
+    assert "superTrack" not in trackdb
+    assert trackdb.count("parent vgpRepeatsCore on") == 8
+    assert trackdb.count("parent vgpRepeatsAll on") == 8
 
 
 # ---- element conflict rules -------------------------------------------------
