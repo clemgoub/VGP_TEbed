@@ -1,0 +1,10 @@
+# URL prefixes that count as each production repository.
+#
+# A production build accepts a tool's input only when the source_url of its
+# run-table row starts with a prefix listed here for the tool's
+# production_source (config/tools.tsv).
+#
+source_id	url_prefix
+genomeark	https://genomeark.s3.amazonaws.com/
+genomeark	s3://genomeark/
+genark	https://hgdownload.soe.ucsc.edu/hubs/

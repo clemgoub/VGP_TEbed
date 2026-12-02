@@ -161,13 +161,11 @@ def bedgraph_to_bigwig(bedgraph, chrom_sizes, out, bindir=None, sort=True):
     exe = find_kent("bedGraphToBigWig", bindir)
     if exe is None:
         return _bedgraph_to_bigwig_pybigtools(bedgraph, chrom_sizes, out)
-    # An empty bedGraph is a legitimate state, not an error: no tool in this
-    # build contributes consensus divergence (every tool is rm_fields=no or
-    # divergence_only). Kent's bedGraphToBigWig aborts on it with
-    # "needLargeMem: trying to allocate 0 bytes", so emit a valid 0-interval
-    # bigWig instead -- contribTracks requires the file to exist regardless.
+    # bedGraphToBigWig aborts on an empty bedGraph ("needLargeMem: trying to
+    # allocate 0 bytes"). A track with no data on an assembly still needs its
+    # file when every directory holds the same file names.
     if bedgraph.stat().st_size == 0:
-        return _bedgraph_to_bigwig_pybigtools(bedgraph, chrom_sizes, out)
+        return empty_bigwig(chrom_sizes, out, bindir)
     work = bedgraph
     if sort:
         work = out.parent / (bedgraph.stem + ".sorted.bg")
@@ -175,6 +173,42 @@ def bedgraph_to_bigwig(bedgraph, chrom_sizes, out, bindir=None, sort=True):
     _run([exe, work, chrom_sizes, out], "bedGraphToBigWig")
     if sort and work != bedgraph:
         work.unlink(missing_ok=True)
+    return out
+
+
+BIGBED_MAGIC, BIGWIG_MAGIC = 0x8789F2EB, 0x888FFC26
+
+
+def empty_bigwig(chrom_sizes, out, bindir=None):
+    """Write a bigWig with no interval.
+
+    No kent tool writes one, and bedToBigBed does write a bigBed with no
+    item. The two formats share their header, chromosome tree and index, so
+    this takes that empty bigBed and gives it the bigWig signature and field
+    counts. bigWigInfo reads the result as 0 bases covered and hubCheck
+    accepts it. How the browser draws it has not been checked.
+    """
+    import struct
+    out = Path(out)
+    exe = find_kent("bedToBigBed", bindir)
+    if exe is None:
+        return _bedgraph_to_bigwig_pybigtools(os.devnull, chrom_sizes, out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    src = out.parent / (out.name + ".empty.bed")
+    tmp = out.parent / (out.name + ".empty.bb")
+    src.write_text("")
+    _run([exe, "-type=bed3", src, chrom_sizes, tmp], "bedToBigBed")
+    b = bytearray(tmp.read_bytes())
+    if struct.unpack("<I", b[:4])[0] != BIGBED_MAGIC:
+        raise BigFileError(f"{tmp}: not a little-endian bigBed")
+    b[0:4] = struct.pack("<I", BIGWIG_MAGIC)
+    b[36:40] = struct.pack("<HH", 0, 0)          # fieldCount, definedFieldCount
+    b[40:48] = struct.pack("<Q", 0)              # autoSqlOffset
+    if struct.unpack("<I", b[-4:])[0] == BIGBED_MAGIC:
+        b[-4:] = struct.pack("<I", BIGWIG_MAGIC)
+    out.write_bytes(bytes(b))
+    src.unlink(missing_ok=True)
+    tmp.unlink(missing_ok=True)
     return out
 
 

@@ -1,0 +1,16 @@
+# Display styles of the summary lanes, one row per style.
+#
+# Every lane of every summary is written once per enabled style. To drop a
+# style, set `enabled` to no: its files and its composite are no longer made.
+#
+# COLUMNS (tab-separated)
+#   style_id      seg | elem. The build knows how to make these two tables.
+#   file_prefix   Start of the track and file names (repeatSegCoreTE.bb).
+#   enabled       yes | no.
+#   composite     Name of the composite track that holds the style's lanes.
+#   bed_standard  Number of standard BED fields of the style's bigBed.
+#   composite_short_label, composite_long_label  Browser labels of the composite.
+#
+style_id	file_prefix	enabled	composite	bed_standard	composite_short_label	composite_long_label
+seg	repeatSeg	yes	repeatSegments	9	Repeat support segments	One feature per change of supporting-tool set; label = tool count, colour = class (lighter = fewer tools)
+elem	repeatElem	yes	repeatElements	12	Repeat elements (merged)	Compact view: adjacent compatible segments merged into elements; thick = all eligible tools agree

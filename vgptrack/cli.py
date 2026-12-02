@@ -1,21 +1,30 @@
-"""End-to-end driver: BED16 inputs -> validated UCSC/IGV hub directory.
+"""End-to-end driver: per-tool BED16 inputs -> validated UCSC hub directory.
 
     python -m vgptrack.cli build \
         --assembly GCA_951799975.1 \
         --sizes data/GCA_951799975.1.chrom.sizes \
         --alias data/GCA_951799975.1.chromAlias.txt \
-        --bed rm2=/path/rm2.bed --bed edta=/path/edta.bed \
+        --runs production/GCA_951799975.1/runs.tsv \
         --out hub
 
-Every tool named with --bed must exist in config/tools.tsv. Tools listed in the
-manifest but NOT given a --bed are treated as "did not run": they are excluded
-from support denominators, and an EMPTY bigBed is still written for them so the
-set of filenames is identical across every assembly directory (a UCSC contrib
-requirement -- one trackDb serves all assemblies).
+The run table (--runs) has one row per tool run on the assembly: its BED16,
+its version and the URL of the production file it was converted from. A tool
+of config/tools.tsv with no row did not run. The table decides the summaries
+of the assembly (Core and Complete, Core alone, or Partial; vgptrack/plan.py).
+
+--layout sets how the hub directory is laid out. `uniform` (default) writes
+the same file names and the same trackDb.txt in every assembly directory, with
+a zero-item file where a track has no data. `per-assembly` writes only the
+tracks an assembly has.
+
+Fixture inputs are given with --bed TOOL=PATH and --test-inputs. Such a build
+is marked as a test build.
 """
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import hashlib
 import os
 import sys
 import time
@@ -23,32 +32,67 @@ import time
 import numpy as np
 import pandas as pd
 
-from . import bigfiles, hub, ingest, segment, summary, vocab
+from . import __version__, bigfiles, hub, ingest, plan, segment, summary, vocab
 
 
 def _log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
-def _write_bigbed(df: pd.DataFrame, name: str, as_text: str, standard: int,
+def _write_bigbed(df: pd.DataFrame, name: str, as_text, standard: int,
                   args, outdir: str, extra_index=None) -> int:
-    """Write *df* as <outdir>/<name>.bb and return the bases it covers."""
-    as_path = os.path.join(args.work, f"{name}.as")
-    with open(as_path, "w") as fh:
-        fh.write(as_text)
+    """Write *df* as <outdir>/<name>.bb and return the bases it covers.
+
+    An empty table gives a bigBed with zero items. *as_text* None writes a
+    plain BED of *standard* fields.
+    """
     bed_path = os.path.join(args.work, f"{name}.bed")
-    df.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
-        bed_path, sep="\t", header=False, index=False)
+    if len(df):
+        df.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
+            bed_path, sep="\t", header=False, index=False)
+    else:
+        open(bed_path, "w").close()
     out_bb = os.path.join(outdir, f"{name}.bb")
-    bigfiles.bed_to_bigbed(bed_path, args.sizes, out_bb, as_file=as_path,
-                           bed_type=bigfiles.bed_type_from_as(as_text, standard),
-                           extra_index=extra_index)
+    if as_text is None:
+        bigfiles.bed_to_bigbed(bed_path, args.sizes, out_bb,
+                               bed_type=f"bed{standard}")
+    else:
+        as_path = os.path.join(args.work, f"{name}.as")
+        with open(as_path, "w") as fh:
+            fh.write(as_text)
+        bigfiles.bed_to_bigbed(bed_path, args.sizes, out_bb, as_file=as_path,
+                               bed_type=bigfiles.bed_type_from_as(as_text, standard),
+                               extra_index=extra_index)
     info = bigfiles.bigfile_info(out_bb)
     return int(str(info.get("basesCovered", "0")).replace(",", ""))
 
 
+def _merge_equal(df: pd.DataFrame) -> pd.DataFrame:
+    """Merge adjacent bedGraph rows of equal value. No base changes value."""
+    if not len(df):
+        return df
+    c, s = df.chrom.to_numpy(), df.chromStart.to_numpy()
+    e, v = df.chromEnd.to_numpy(), df.value.to_numpy()
+    new = np.ones(len(df), dtype=bool)
+    new[1:] = ~((c[1:] == c[:-1]) & (s[1:] == e[:-1]) & (v[1:] == v[:-1]))
+    first = np.flatnonzero(new)
+    last = np.r_[first[1:] - 1, len(df) - 1]
+    return pd.DataFrame({"chrom": c[first], "chromStart": s[first],
+                         "chromEnd": e[last], "value": v[first]})
+
+
+def _write_bigwig(df: pd.DataFrame, name: str, args, outdir: str) -> None:
+    bg = os.path.join(args.work, f"{name}.bedGraph")
+    if len(df):
+        df.to_csv(bg, sep="\t", header=False, index=False)
+    else:
+        open(bg, "w").close()
+    bigfiles.bedgraph_to_bigwig(bg, args.sizes, os.path.join(outdir, f"{name}.bw"))
+
+
 def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
-                segment_split: str = "mask+colour", conflict_threshold: int = 3):
+                segment_split: str = "mask+colour", conflict_threshold: int = 3,
+                elements: bool = True):
     """Segment one lane on its own tools and build its two summary tables.
 
     Returns (seg_l, seg_bed, elem_bed, lane_tools). The lane is segmented
@@ -60,8 +104,7 @@ def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
     lane_tools = ran.subset([t for t in lane.tools if t in ran.tools])
     lane_hits = hits[hits.tool_id.isin(lane_tools.ids)]
     if not len(lane_tools) or not len(lane_hits):
-        # No tool of this lane ran. Empty tables are still written to files,
-        # because one trackDb serves every assembly directory.
+        # No tool of this lane ran.
         return (pd.DataFrame(),
                 summary.build_segment_bed(pd.DataFrame(), lane, [], ramp),
                 pd.DataFrame(columns=summary.SUMMARY_COLS), lane_tools)
@@ -72,6 +115,10 @@ def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
     runs = summary.coalesce_by_mask(seg_l, lane_tools, reg, mode=segment_split,
                                     palette=palette, sliver_bp=sliver)
     seg_bed = summary.build_segment_bed(runs, lane, lane_tools, ramp)
+    if not elements:
+        # The element merge is the expensive step; skip it when the element
+        # style is switched off.
+        return seg_l, seg_bed, pd.DataFrame(columns=summary.SUMMARY_COLS), lane_tools
     elem = summary.merge_for_display(seg_l, sliver_bp=sliver)
     ts, te = summary.core_runs(seg_l, elem, sliver_bp=sliver)
     elem_bed = summary.build_summary_bed(elem, lane_tools, reg, palette,
@@ -79,55 +126,26 @@ def lane_tables(lane, hits, ran, reg, sizes, palette, ramp, sliver: int = 20,
     return seg_l, seg_bed, elem_bed, lane_tools
 
 
-def build_lanes(args, outdir, hits, ran, reg, sizes, palette, lanes, ramp):
-    """Write the segment and element bigBeds of every lane.
-
-    Returns ({lane_id: covered bp}, {lane_id: segment intervals}). Exits if a
-    lane fails a check.
-    """
-    cover, spans = {}, {}
-    for lane in lanes:
-        t0 = time.time()
-        seg_l, seg_bed, elem_bed, lane_tools = lane_tables(
-            lane, hits, ran, reg, sizes, palette, ramp, sliver=args.sliver,
-            segment_split=args.segment_split,
-            conflict_threshold=args.conflict_threshold)
-        dropped = [t for t in lane.tools if t not in ran.tools]
-        if len(seg_l):
-            seg_l.to_parquet(os.path.join(args.work, f"segments_{lane.lane_id}.parquet"),
-                             index=False, compression="zstd")
-        covered = int((seg_l.chromEnd - seg_l.chromStart).sum()) if len(seg_l) else 0
-        errs = summary.check_lane(seg_l, seg_bed, elem_bed, lane_tools,
-                                  split=args.segment_split)
-        got_seg = _write_bigbed(seg_bed, lane.seg_track, summary.SEGMENT_AS, 9,
-                                args, outdir)
-        got_elem = _write_bigbed(elem_bed, lane.elem_track, summary.SUMMARY_AS, 12,
-                                 args, outdir, extra_index=["name"])
-        for name, got in ((lane.seg_track, got_seg), (lane.elem_track, got_elem)):
-            if got != covered:
-                errs.append(f"{name}.bb covers {got:,} bp but the lane "
-                            f"segmentation produced {covered:,} bp")
-        if errs:
-            sys.exit(f"error: lane '{lane.lane_id}' failed its checks:\n  "
-                     + "\n  ".join(errs))
-        cover[lane.lane_id] = covered
-        spans[lane.lane_id] = seg_bed[["chrom", "chromStart", "chromEnd"]]
-        _log(f"lane {lane.lane_id}: {len(lane_tools)} tool(s)"
-             + (f" ({', '.join(dropped)} did not run)" if dropped else "")
-             + f", {len(seg_bed):,} segments, {len(elem_bed):,} elements, "
-             f"{covered:,} bp, {time.time() - t0:.0f}s")
-        del seg_l, seg_bed, elem_bed
-    return cover, spans
+def summary_lane(lane, data: str, tools, ran_ids):
+    """The lane as one summary counts it: its tools, and the word the hover
+    puts before "tools" (`core TE tools`)."""
+    if data == "core":
+        ids = plan.core_tools(lane, tools, ran_ids)
+        noun = f"core {lane.noun}".strip()
+    else:
+        ids = plan.all_tools(lane, tools, ran_ids)
+        noun = lane.noun
+    return dataclasses.replace(lane, tools=ids, noun=noun)
 
 
-def check_lane_nesting(lanes, ran, cover: dict, spans: dict) -> None:
+def check_lane_nesting(lanes, cover: dict, spans: dict, label: str) -> None:
     """Lanes whose tools all belong to another lane cannot cover more than it.
 
     For the default table: the TE and tandem lanes together cover no more
     than the combined lane, and exactly as much when every tool of the
-    combined lane is in one of the two.
+    combined lane is in one of the two. *lanes* are the lanes of one summary.
     """
-    have = {l.lane_id: {t for t in l.tools if t in ran.tools} for l in lanes}
+    have = {l.lane_id: set(l.tools) for l in lanes}
     for b in lanes:
         subs = [a for a in lanes if a is not b and have[a.lane_id]
                 and have[a.lane_id] <= have[b.lane_id]]
@@ -138,56 +156,303 @@ def check_lane_nesting(lanes, ran, cover: dict, spans: dict) -> None:
         names = "+".join(a.lane_id for a in subs)
         same_tools = set().union(*(have[a.lane_id] for a in subs)) == have[b.lane_id]
         if union > cover[b.lane_id] or (same_tools and union != cover[b.lane_id]):
-            sys.exit(f"error: lanes {names} cover {union:,} bp together, but "
-                     f"lane '{b.lane_id}' covers {cover[b.lane_id]:,} bp "
+            sys.exit(f"error: {label} lanes {names} cover {union:,} bp together, "
+                     f"but lane '{b.lane_id}' covers {cover[b.lane_id]:,} bp "
                      f"({'expected equal' if same_tools else 'expected no more'})")
-        _log(f"lane coverage OK: {names} = {union:,} bp "
+        _log(f"{label} lane coverage OK: {names} = {union:,} bp "
              f"{'==' if same_tools else '<='} {b.lane_id} = {cover[b.lane_id]:,} bp")
+
+
+def _bp(df) -> int:
+    return int((df.chromEnd - df.chromStart).sum()) if len(df) else 0
+
+
+def _sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def build_summaries(args, outdir, p, hits, tools, ran, sizes, palette, lanes, ramp):
+    """Write every `built` summary track of the plan.
+
+    Each summary lane is segmented from the hits of its own tools, with a
+    class registry made from those hits only. A Core lane therefore reads
+    nothing that an extension tool brings. The support, fraction, divergence
+    and single-tool tracks of a summary come from its combined lane.
+    """
+    ran_ids = set(ran.ids)
+    by_id = {l.lane_id: l for l in lanes}
+    want_elem = bool(p.get("lane", style="elem"))
+    jobs = []
+    for t in p.tracks:
+        if t.status != plan.BUILT or t.kind == "pertool":
+            continue
+        key = ("complete" if t.data == "ext" else t.data, t.lane_id)
+        if key not in jobs:
+            jobs.append(key)
+    cover, spans, core_support = {}, {}, None
+    for data, lane_id in jobs:
+        t0 = time.time()
+        lane = summary_lane(by_id[lane_id], data, tools, ran_ids)
+        lane_hits = hits[hits.tool_id.isin(lane.tools)]
+        outside = set(lane_hits.tool_id.unique()) - set(lane.tools)
+        if outside:
+            sys.exit(f"error: {data} lane '{lane_id}' was given hits of {sorted(outside)}")
+        reg = segment.ClassRegistry.build(lane_hits.canonical_path.unique())
+        summary.set_registry(reg)
+        seg_l, seg_bed, elem_bed, lane_tools = lane_tables(
+            lane, lane_hits, ran, reg, sizes, palette, ramp, sliver=args.sliver,
+            segment_split=args.segment_split,
+            conflict_threshold=args.conflict_threshold, elements=want_elem)
+        seg_l.to_parquet(os.path.join(args.work, f"segments_{data}_{lane_id}.parquet"),
+                         index=False, compression="zstd")
+        covered = _bp(seg_l)
+        errs = [e for e in summary.check_lane(seg_l, seg_bed, elem_bed, lane_tools,
+                                              split=args.segment_split)
+                if want_elem or not e.startswith("elements cover")]
+        n_ran = len(lane_tools)
+        if len(seg_bed):
+            if int(seg_bed.nEligible.max()) > n_ran:
+                errs.append(f"nEligible reaches {int(seg_bed.nEligible.max())} "
+                            f"with {n_ran} tool(s) run in the lane")
+            want_score = np.round(1000 * seg_bed.nSupport.to_numpy().astype(int)
+                                  / n_ran).astype(int)
+            if not (seg_bed.score.to_numpy().astype(int) == want_score).all():
+                errs.append("segment score is not round(1000 * nSupport / tools run)")
+        if want_elem and len(elem_bed) and int(elem_bed.nEligible.max()) > n_ran:
+            errs.append(f"element nEligible reaches {int(elem_bed.nEligible.max())} "
+                        f"with {n_ran} tool(s) run in the lane")
+        for row in p.get("lane", data=data, lane_id=lane_id):
+            if row.status != plan.BUILT:
+                continue
+            if row.style == "seg":
+                bed = seg_bed
+                if p.hover_suffix and data != "core":
+                    bed = seg_bed.assign(mouseOver=seg_bed.mouseOver + p.hover_suffix)
+                got = _write_bigbed(bed, row.track, summary.SEGMENT_AS, 9, args, outdir)
+            else:
+                got = _write_bigbed(elem_bed, row.track, summary.SUMMARY_AS, 12,
+                                    args, outdir, extra_index=["name"])
+            if got != covered:
+                errs.append(f"{row.file} covers {got:,} bp but the lane "
+                            f"segmentation produced {covered:,} bp")
+        if lane_id == plan.COMBINED_LANE:
+            errs += build_combined_tracks(args, outdir, p, data, seg_l, seg_bed,
+                                          lane_tools, tools, palette, core_support)
+            if data == "core":
+                sig = summary.build_signals(seg_l)["repeatSupport"]
+                core_support = (sig[["chrom", "chromStart", "chromEnd"]],
+                                float((sig.value * (sig.chromEnd - sig.chromStart)).sum()))
+        if errs:
+            sys.exit(f"error: {data} lane '{lane_id}' failed its checks:\n  "
+                     + "\n  ".join(errs))
+        cover[(data, lane_id)] = covered
+        spans[(data, lane_id)] = seg_bed[["chrom", "chromStart", "chromEnd"]]
+        _log(f"{data} lane {lane_id}: {n_ran} tool(s) ({', '.join(lane.tools)}), "
+             f"{len(seg_bed):,} segments, {len(elem_bed):,} elements, "
+             f"{covered:,} bp, {time.time() - t0:.0f}s")
+        del seg_l, seg_bed, elem_bed
+    # TE + tandem against combined, within each summary. A Complete lane that
+    # is not built has the tools, and so the coverage, of the Core lane.
+    for data in dict.fromkeys(d for d, _ in jobs):
+        ls, cv, sp = [], {}, {}
+        for l in lanes:
+            sl = summary_lane(l, data, tools, ran_ids)
+            key = (data, l.lane_id) if (data, l.lane_id) in cover else ("core", l.lane_id)
+            if key not in cover or not sl.tools:
+                continue
+            ls.append(sl); cv[l.lane_id] = cover[key]; sp[l.lane_id] = spans[key]
+        check_lane_nesting(ls, cv, sp, data)
+
+
+def build_combined_tracks(args, outdir, p, data, seg_l, seg_bed, lane_tools,
+                          tools, palette, core_support) -> list:
+    """Support, fraction, divergence and single-tool tracks of one summary,
+    from its combined-lane segmentation. Returns error strings."""
+    errs = []
+    sig = summary.build_signals(seg_l)
+    lens = (seg_l.chromEnd - seg_l.chromStart).to_numpy()
+    for row in p.get("support"):
+        if row.status != plan.BUILT:
+            continue
+        if row.data == data and data in ("core", "partial"):
+            _write_bigwig(_merge_equal(sig["repeatSupport"]), row.track, args, outdir)
+        elif row.data == "ext" and data == "complete":
+            mask = seg_l["mask"].to_numpy()
+            n_ext = np.zeros(len(seg_l), dtype=int)
+            for tid in row.tools:
+                n_ext += (mask >> tools[tid].bit & 1).astype(int)
+            ext = seg_l[["chrom", "chromStart", "chromEnd"]].assign(
+                value=n_ext.astype(float))[n_ext > 0]
+            _write_bigwig(_merge_equal(ext), row.track, args, outdir)
+            # The stack must add up to the Complete count at every base.
+            if core_support is not None:
+                core_spans, core_sum = core_support
+                total = float((seg_l.n_support.to_numpy() * lens).sum())
+                stack = core_sum + float((ext.value * (ext.chromEnd - ext.chromStart)).sum())
+                if stack != total:
+                    errs.append(f"support stack sums to {stack:,.0f} tool-bases, "
+                                f"the Complete combined lane to {total:,.0f}")
+                union = summary.covered_bp(pd.concat(
+                    [core_spans, ext[["chrom", "chromStart", "chromEnd"]]],
+                    ignore_index=True))
+                if union != int(lens.sum()):
+                    errs.append(f"support stack covers {union:,} bp, the "
+                                f"Complete combined lane {int(lens.sum()):,} bp")
+    for row in p.get("frac", data=data):
+        if row.status == plan.BUILT:
+            _write_bigwig(_merge_equal(sig["repeatSupportFrac"]), row.track, args, outdir)
+    for row in p.get("div", data=data):
+        if row.status == plan.BUILT:
+            _write_bigbed(summary.build_divergence_heat(seg_l), row.track, None, 9,
+                          args, outdir)
+    for row in p.get("unique", data=data):
+        if row.status != plan.BUILT:
+            continue
+        bu = hub.build_tool_unique_bed(seg_l, lane_tools, palette)
+        got = _write_bigbed(bu, row.track, hub.UNIQUE_AS, 9, args, outdir,
+                            extra_index=["name"])
+        one = seg_bed[seg_bed.nSupport.astype(int) == 1]
+        if got != _bp(one):
+            errs.append(f"{row.file} covers {got:,} bp, the combined-lane "
+                        f"segments with one tool cover {_bp(one):,} bp")
+        named = set(bu.tool.unique()) if len(bu) else set()
+        if not named <= set(lane_tools.ids):
+            errs.append(f"{row.file} names {sorted(named - set(lane_tools.ids))}, "
+                        "outside the summary's tools")
+        _log(f"{row.file}: {len(bu):,} features")
+    return errs
+
+
+def write_placeholders(args, outdir, p) -> None:
+    """Zero-item files for the plan's empty rows (uniform layout)."""
+    for row in p.tracks:
+        if row.status != plan.EMPTY:
+            continue
+        empty = pd.DataFrame()
+        if row.ext == "bw":
+            _write_bigwig(empty, row.track, args, outdir)
+        elif row.kind == "lane" and row.style == "seg":
+            _write_bigbed(empty, row.track, summary.SEGMENT_AS, 9, args, outdir)
+        elif row.kind == "lane":
+            _write_bigbed(empty, row.track, summary.SUMMARY_AS, 12, args, outdir,
+                          extra_index=["name"])
+        elif row.kind == "div":
+            _write_bigbed(empty, row.track, None, 9, args, outdir)
+        elif row.kind == "unique":
+            _write_bigbed(empty, row.track, hub.UNIQUE_AS, 9, args, outdir,
+                          extra_index=["name"])
+        else:
+            _write_bigbed(empty, row.track, hub.PERTOOL_AS, 9, args, outdir,
+                          extra_index=["name"])
+
+
+def check_core_digest(args, outdir, p, runs, tools, lanes) -> None:
+    """Core outputs must not change while the core inputs and config do not.
+
+    Writes <work>/core_digest.tsv. If a previous file has the same input
+    digest and another hash for a Core output, the build exits.
+    """
+    core_rows = [t for t in p.tracks if t.status == plan.BUILT and t.data == "core"]
+    if not core_rows:
+        return
+    h = hashlib.sha256()
+    core_ids = sorted({tid for t in core_rows for tid in t.tools})
+    for tid in core_ids:
+        h.update(f"{tid}\t{_sha256(runs[tid].bed)}\n".encode())
+    for path in (args.sizes, args.alias, args.class_map, args.palette,
+                 args.support_ramp, args.lanes, args.styles):
+        if path:
+            h.update(f"{os.path.basename(path)}\t{_sha256(path)}\n".encode())
+    for tid in core_ids:
+        t = tools[tid]
+        h.update(f"{tid}\t{t.scope}\t{t.rm_fields_raw}\t{t.priority}\t{t.color}\t{t.bit}\n".encode())
+    h.update(f"{args.sliver}\t{args.segment_split}\t{args.conflict_threshold}\t"
+             f"{__version__}\n".encode())
+    digest = h.hexdigest()
+    now = {t.file: _sha256(os.path.join(outdir, t.file)) for t in core_rows}
+    path = os.path.join(args.work, "core_digest.tsv")
+    if os.path.exists(path):
+        old = [l.rstrip("\n").split("\t") for l in open(path)][1:]
+        changed = [f for d, f, s in old if d == digest and f in now and now[f] != s]
+        if changed:
+            sys.exit("error: Core outputs changed although the core inputs and "
+                     f"config did not: {', '.join(changed)} (previous hashes in {path})")
+    with open(path, "w") as fh:
+        fh.write("input_digest\tfile\tsha256\n")
+        for f, s in now.items():
+            fh.write(f"{digest}\t{f}\t{s}\n")
+
+
+def read_inputs(args, tools) -> tuple:
+    """The run table of this build, and whether it is a test build."""
+    if args.runs and args.bed:
+        sys.exit("error: give --runs, or --bed with --test-inputs, not both")
+    if args.runs:
+        return plan.load_runs(args.runs), bool(args.test_inputs)
+    if not args.bed:
+        sys.exit("error: no inputs. Give --runs <tsv> (see docs/INPUT_FORMAT.md)")
+    if not args.test_inputs:
+        sys.exit("error: --bed is accepted only with --test-inputs. A production "
+                 "build takes its inputs from a run table (--runs), written by "
+                 "scripts/fetch_production_inputs.py")
+    versions = dict(kv.split("=", 1) for kv in args.tool_version or [])
+    runs = {}
+    for kv in args.bed:
+        tid, path = kv.split("=", 1)
+        runs[tid] = plan.Run(tid, path, versions.get(tid, ""))
+    return runs, True
 
 
 def build(args: argparse.Namespace) -> int:
     t_start = time.time()
-    beds = dict(kv.split("=", 1) for kv in args.bed)
+    if not plan.ACCESSION_RE.match(args.assembly):
+        sys.exit(f"error: --assembly {args.assembly!r} is not a GenBank or RefSeq "
+                 "assembly accession (GCA_ or GCF_, nine digits, a dot, a version)")
+    if args.no_check and not args.test_inputs:
+        sys.exit("error: --no-check is accepted only with --test-inputs")
+    tools = vocab.ToolSet.load(args.tools)
+    palette = vocab.Palette.load(args.palette)
+    lanes = vocab.load_lanes(args.lanes, tools)
+    styles = vocab.load_styles(args.styles)
+    ramp = vocab.SupportRamp.load(args.support_ramp)
+    runs, test = read_inputs(args, tools)
+    try:
+        unknown = sorted(set(runs) - {t.tool_id for t in tools})
+        if unknown:
+            raise plan.InputRefused(f"tools absent from {args.tools}: {unknown}")
+        if not test:
+            plan.check_sources(tools, runs,
+                               vocab.load_production_sources(args.production_sources),
+                               args.assembly)
+        p = plan.plan_tracks(args.assembly, tools, lanes, styles, runs,
+                             layout=args.layout,
+                             build_kind="test" if test else "production")
+    except plan.InputRefused as e:
+        sys.exit(f"error: {e}")
+    if not runs:
+        sys.exit("error: the run table is empty; nothing to build")
+
     outdir = os.path.join(args.out, args.assembly)
     os.makedirs(outdir, exist_ok=True)
     os.makedirs(args.work, exist_ok=True)
+    plan.write_plan(p, os.path.join(args.work, "track_plan.tsv"))
+    _log(f"{p.kind} assembly, layout {p.layout}, {p.build_kind} build")
+    if p.summaries == ("core",):
+        _log("one summary: Core (no extension tool ran)")
 
-    tools = vocab.ToolSet.load(args.tools)
-    palette = vocab.Palette.load(args.palette)
-
-    known = {t.tool_id for t in tools}
-    unknown = set(beds) - known
-    if unknown:
-        sys.exit(f"error: --bed named tools absent from {args.tools}: {sorted(unknown)}\n"
-                 f"       add a row for each, or correct the tool_id. Known: {sorted(known)}")
-
+    beds = {tid: r.bed for tid, r in runs.items()}
     hits, stats, unmapped, cmap, tools = ingest.ingest_all(
         beds, args.sizes, alias_path=args.alias,
         class_map_path=args.class_map, tools_path=args.tools)
-
-    # The manifest may claim ran=yes; the BED files on THIS command line are the
-    # authority for what actually ran in THIS build. But a tool the manifest
-    # documents as having produced hits, omitted from --bed, is far more likely
-    # a forgotten input than a deliberate exclusion: it silently ships as a
-    # zero-feature track and lowers the support ceiling everywhere. Name it.
-    regressed = [t.tool_id for t in tools if t.ran and t.tool_id not in beds]
     for t in tools:
-        t.ran = t.tool_id in beds
+        t.ran = t.tool_id in runs
+        t.version = runs[t.tool_id].version if t.ran else ""
     ran = tools.subset([t.tool_id for t in tools if t.ran])
-    if not ran:
-        sys.exit("error: no --bed inputs given; nothing to build")
-    _log(f"{len(ran)} tool(s) ran: {', '.join(ran.ids)}; "
-         f"{len(tools) - len(ran)} placeholder(s)")
-    if regressed and not args.allow_missing:
-        sys.exit(f"error: {args.tools} records ran=yes for {regressed}, but no "
-                 f"--bed was given, so they would ship as empty tracks and\n"
-                 f"       reduce the repeatSupport ceiling. Supply the input(s), "
-                 f"set ran=no in the manifest if the tool genuinely has no\n"
-                 f"       coordinates for this assembly, or pass "
-                 f"--allow-missing to build anyway.")
-    if regressed:
-        _log(f"WARNING: building without {regressed} despite ran=yes in "
-             f"{args.tools}; they ship as empty tracks")
+    _log(f"{len(ran)} tool(s) ran: {', '.join(ran.ids)}")
     _log(f"ingested {len(hits):,} hits")
     stats.to_csv(os.path.join(args.work, "ingest_stats.tsv"), sep="\t", index=False)
     if len(unmapped):
@@ -195,102 +460,75 @@ def build(args: argparse.Namespace) -> int:
                         sep="\t", index=False)
         _log(f"WARNING: {len(unmapped)} label(s) unmapped -> "
              f"{args.work}/unmapped_labels.tsv (they fall back to bare 'repeat')")
-
     sizes = ingest.load_chrom_sizes(args.sizes)
 
-    reg = segment.ClassRegistry.build(hits.canonical_path.unique())
-    summary.set_registry(reg)
-    summary.set_tool_bits({t.tool_id: t.bit for t in ran})
+    # No hub file is made from the all-tool segmentation. The analysis side
+    # reads it from the work directory.
+    if not args.no_all_tool_segmentation:
+        reg = segment.ClassRegistry.build(hits.canonical_path.unique())
+        summary.set_registry(reg)
+        summary.set_tool_bits({t.tool_id: t.bit for t in ran})
+        seg = segment.segment_all(hits, ran, reg, sizes,
+                                  conflict_depth_threshold=args.conflict_threshold,
+                                  progress=_log)
+        seg = segment.add_eligibility(seg, ran, reg)
+        _log(f"all tools: {len(seg):,} segments over {_bp(seg):,} bp")
+        seg.to_parquet(os.path.join(args.work, "segments.parquet"),
+                       index=False, compression="zstd")
+        del seg
 
-    seg = segment.segment_all(hits, ran, reg, sizes,
-                              conflict_depth_threshold=args.conflict_threshold,
-                              progress=_log)
-    seg = segment.add_eligibility(seg, ran, reg)
-    _log(f"{len(seg):,} segments over {int((seg.chromEnd - seg.chromStart).sum()):,} bp")
-    seg.to_parquet(os.path.join(args.work, "segments.parquet"),
-                   index=False, compression="zstd")
-
-    # --- summary lanes: segments and elements, once per lane ----------------
-    lanes = vocab.load_lanes(args.lanes, tools)
-    ramp = vocab.SupportRamp.load(args.support_ramp)
-    in_a_lane = {t for lane in lanes for t in lane.tools}
+    in_a_lane = {t for lane in lanes for t in plan.all_tools(lane, tools, set(ran.ids))}
     unlaned = [t for t in ran.ids if t not in in_a_lane]
     if unlaned:
-        _log(f"in no summary lane (per-tool track only): {', '.join(unlaned)}")
-    lane_cover, lane_spans = build_lanes(args, outdir, hits, ran, reg, sizes, palette,
-                             lanes, ramp)
-    check_lane_nesting(lanes, ran, lane_cover, lane_spans)
-    del lane_spans
-    summary.set_tool_bits({t.tool_id: t.bit for t in ran})
+        _log(f"in no summary (per-tool track only): {', '.join(unlaned)}")
+    build_summaries(args, outdir, p, hits, tools, ran, sizes, palette, lanes, ramp)
+    _log("summary tracks written")
 
-    # --- signals -----------------------------------------------------------
-    for name, df in summary.build_signals(seg).items():
-        bg = os.path.join(args.work, f"{name}.bedGraph")
-        df.to_csv(bg, sep="\t", header=False, index=False)
-        bigfiles.bedgraph_to_bigwig(bg, args.sizes, os.path.join(outdir, f"{name}.bw"))
-    heat = summary.build_divergence_heat(seg)
-    heat_bed = os.path.join(args.work, "repeatDivergenceHeat.bed")
-    heat.to_csv(heat_bed, sep="\t", header=False, index=False)
-    bigfiles.bed_to_bigbed(heat_bed, args.sizes,
-                           os.path.join(outdir, "repeatDivergenceHeat.bb"),
-                           bed_type="bed9")
-    _log("signal tracks written")
-
-    # --- per-tool + discordance -------------------------------------------
-    pt_as = os.path.join(args.work, "repeatByTool.as")
-    open(pt_as, "w").write(hub.PERTOOL_AS)
-    for t in tools:
-        out_bb = os.path.join(outdir, f"repeat_{t.tool_id}.bb")
-        if t.ran:
-            df = hub.build_pertool_bed(hits[hits.tool_id == t.tool_id], t, palette)
-        else:
-            df = pd.DataFrame(columns=hub.pertool_columns())  # empty placeholder
-        p = os.path.join(args.work, f"repeat_{t.tool_id}.bed")
-        df.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
-            p, sep="\t", header=False, index=False)
-        bigfiles.bed_to_bigbed(p, args.sizes, out_bb, as_file=pt_as,
-                               bed_type=bigfiles.bed_type_from_as(hub.PERTOOL_AS, 9),
-                               extra_index=["name"])
+    for row in p.get("pertool"):
+        if row.status != plan.BUILT:
+            continue
+        t = tools[row.tools[0]]
+        df = hub.build_pertool_bed(hits[hits.tool_id == t.tool_id], t, palette)
+        _write_bigbed(df, row.track, hub.PERTOOL_AS, 9, args, outdir,
+                      extra_index=["name"])
     _log("per-tool tracks written")
-
-    u_as = os.path.join(args.work, "toolUnique.as")
-    open(u_as, "w").write(hub.UNIQUE_AS)
-    bu = hub.build_tool_unique_bed(seg, ran, palette)
-    p = os.path.join(args.work, "toolUnique.bed")
-    bu.sort_values(["chrom", "chromStart"], kind="stable").to_csv(
-        p, sep="\t", header=False, index=False)
-    bigfiles.bed_to_bigbed(p, args.sizes, os.path.join(outdir, "toolUnique.bb"),
-                           as_file=u_as,
-                           bed_type=bigfiles.bed_type_from_as(hub.UNIQUE_AS, 9),
-                           extra_index=["name"])
-    _log(f"toolUnique.bb: {len(bu):,} features")
+    write_placeholders(args, outdir, p)
 
     # --- hub configuration -------------------------------------------------
-    hub.write_trackdb(ran, os.path.join(outdir, "trackDb.txt"), palette,
-                      tools=list(tools), vocab_version=cmap.version, lanes=lanes,
-                      tool_track_colour=args.tool_track_colour)
-    hub.write_docs(outdir, args.assembly, cmap, ran, lanes=lanes, ramp=ramp,
+    hub.write_trackdb(p, os.path.join(outdir, "trackDb.txt"),
+                      vocab_version=cmap.version,
+                      tool_track_colour=args.tool_track_colour, styles=styles)
+    hub.write_docs(outdir, p, cmap, tools, runs, lanes=lanes, ramp=ramp,
                    settings={"segment_split": args.segment_split,
                              "sliver": args.sliver,
                              "tool_track_colour": args.tool_track_colour},
                    palette=palette)
-
-    hub.write_hub_files(args.out, args.assembly, args.twobit,
-                        email=args.email, description=args.description,
-                        hub_name=args.hub_name, short_label=args.hub_short_label,
-                        long_label=args.hub_long_label)
+    try:
+        hub.write_hub_files(args.out, email=args.email, hub_name=args.hub_name,
+                            short_label=args.hub_short_label,
+                            long_label=args.hub_long_label,
+                            one_file=args.one_file, test_inputs=test)
+    except plan.InputRefused as e:
+        sys.exit(f"error: {e}")
     _log(f"hub written to {outdir}")
 
+    errs = hub.check_assembly_dir(outdir, p) + hub.check_hub(args.out, p.same_everywhere)
+    if errs:
+        sys.exit("error: the hub directory failed its checks:\n  " + "\n  ".join(errs))
+    check_core_digest(args, outdir, p, runs, tools, lanes)
+
     if not args.no_check:
+        if bigfiles.find_kent("hubCheck") is None and not test:
+            sys.exit("error: hubCheck is not installed; a production build "
+                     "does not end without it")
         rc, out = bigfiles.hub_check(os.path.join(args.out, "hub.txt"))
         if rc != 0:
             _log("hubCheck reported problems:\n" + out)
             return 1
-        _log("hubCheck clean")
+        _log(f"hubCheck: {out.splitlines()[-1] if out else 'clean'}")
 
     _log(f"done in {time.time() - t_start:.0f}s")
     return 0
-
 
 
 def cmd_session(args) -> int:
@@ -324,14 +562,34 @@ def main(argv=None) -> int:
     b.add_argument("--sizes", required=True, help="chrom.sizes for the assembly")
     b.add_argument("--alias", help="chromAlias.txt (recommended: tools name sequences "
                                    "by different authorities)")
-    b.add_argument("--bed", action="append", required=True, metavar="TOOL=PATH",
-                   help="repeat to give one BED16 per tool")
+    b.add_argument("--runs", help="run table: one row per tool run on the "
+                   "assembly (tool_id, bed, version, run_accession, source_url, "
+                   "source_checksum, converter, same_sequences)")
+    b.add_argument("--bed", action="append", metavar="TOOL=PATH",
+                   help="fixture input, one BED16 per tool; needs --test-inputs")
+    b.add_argument("--tool-version", action="append", metavar="TOOL=VERSION",
+                   help="version of a --bed input")
+    b.add_argument("--test-inputs", action="store_true",
+                   help="fixture inputs: skip the production-source check and "
+                        "mark the build as a test build")
+    b.add_argument("--layout", choices=plan.LAYOUTS, default="uniform",
+                   help="uniform (default): identical file names and "
+                        "trackDb.txt in every assembly directory, zero-item "
+                        "files where a track has no data. per-assembly: only "
+                        "the tracks the assembly has")
+    b.add_argument("--one-file", action="store_true",
+                   help="write a one-file hub.txt (useOneFile on) for a "
+                        "one-assembly prototype; the default is hub.txt + "
+                        "genomes.txt")
+    b.add_argument("--no-all-tool-segmentation", action="store_true",
+                   help="do not write <work>/segments.parquet (the all-tool "
+                        "segmentation; no hub file is made from it)")
+    b.add_argument("--styles", default="config/display_styles.tsv",
+                   help="display styles table")
+    b.add_argument("--production-sources", default="config/production_sources.tsv")
     b.add_argument("--out", default="hub", help="hub root (default: hub)")
     b.add_argument("--work", default="work", help="intermediate directory")
     b.add_argument("--email", default="", help="contact address for hub.txt")
-    b.add_argument("--allow-missing", action="store_true",
-                   help="build even if a tool with ran=yes in the manifest has "
-                        "no --bed (it ships as an empty track)")
     b.add_argument("--description", default="", help="species/assembly description")
     b.add_argument("--twobit", help="path/URL to the assembly .2bit for UCSC")
     b.add_argument("--tools", default="config/tools.tsv")
@@ -359,7 +617,8 @@ def main(argv=None) -> int:
                    default="tool",
                    help="per-tool tracks: draw every feature in the tool's "
                         "colour (tool, default) or in its class colour (class)")
-    b.add_argument("--no-check", action="store_true", help="skip hubCheck")
+    b.add_argument("--no-check", action="store_true",
+                   help="skip hubCheck; needs --test-inputs")
     # A distinct --hub-name makes a hub that coexists with the shared one on
     # hubSpace: separate folder, separate hub identity, so a saved session
     # pointing at the shared hub is untouched while a prototype is iterated.

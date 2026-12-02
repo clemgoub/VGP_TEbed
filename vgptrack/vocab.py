@@ -47,14 +47,19 @@ class Tool:
     tool_id: str
     short_label: str
     long_label: str
-    version: str
     scope: str
     rm_fields: bool
     library: str
     color: str
     priority: int
-    ran: bool
     notes: str = ""
+    tier: str = "extension"
+    min_version: str = ""
+    production_source: str = "genomeark"
+    hub_track: bool = True
+    # Set per build from the run table, never read from tools.tsv.
+    ran: bool = False
+    version: str = ""
     bit: int = 0  # assigned by ToolSet
     rm_fields_raw: str = ""
 
@@ -78,6 +83,9 @@ class Tool:
 
 # Which canonical classes each scope is capable of calling. A tool only enters
 # the support denominator for a locus whose consensus class it could have found.
+TIERS = ("core_required", "core", "extension", "none")
+
+
 SCOPE_ELIGIBILITY = {
     "general_homology": ("repeat",),          # anything
     "ltr_only": ("repeat:TE:ClassI:LTR", "repeat:TE:ClassI:DIRS"),
@@ -99,12 +107,20 @@ class ToolSet:
                 raise ValueError("more than 64 tools; widen the bitmask dtype")
             ts.tools[r["tool_id"]] = Tool(
                 tool_id=r["tool_id"], short_label=r["short_label"],
-                long_label=r["long_label"], version=r["version"], scope=r["scope"],
+                long_label=r["long_label"], scope=r["scope"],
                 rm_fields=r["rm_fields"].lower() == "yes",
                 rm_fields_raw=r["rm_fields"], library=r["library"],
                 color=r["color"], priority=int(r["priority"]),
-                ran=r["ran"].lower() == "yes", notes=r.get("notes", ""), bit=bit,
+                notes=r.get("notes", ""), bit=bit,
+                tier=(r.get("tier", "") or "extension").strip(),
+                min_version=r.get("min_version", "").strip(),
+                production_source=(r.get("production_source", "")
+                                   or "genomeark").strip(),
+                hub_track=r.get("hub_track", "yes").strip().lower() != "no",
             )
+            if ts.tools[r["tool_id"]].tier not in TIERS:
+                raise ValueError(f"{path}: tool '{r['tool_id']}' has tier "
+                                 f"{r.get('tier')!r}; expected one of {TIERS}")
         return ts
 
     def __getitem__(self, k):
@@ -467,3 +483,40 @@ class SupportRamp:
         f = self.shade_for(n)
         return ",".join(str(round(255 - (255 - int(c)) * f))
                         for c in rgb.split(","))
+
+
+@dataclass
+class Style:
+    """One row of config/display_styles.tsv."""
+    style_id: str
+    file_prefix: str
+    enabled: bool
+    composite: str
+    bed_standard: int
+    short_label: str
+    long_label: str
+
+
+def load_styles(path="config/display_styles.tsv") -> list[Style]:
+    df, _ = _read_tsv(path)
+    styles = [Style(r["style_id"].strip(), r["file_prefix"].strip(),
+                    r["enabled"].strip().lower() == "yes", r["composite"].strip(),
+                    int(r["bed_standard"]), r["composite_short_label"].strip(),
+                    r["composite_long_label"].strip())
+              for _, r in df.iterrows()]
+    bad = [s.style_id for s in styles if s.style_id not in ("seg", "elem")]
+    if bad:
+        raise ValueError(f"{path}: unknown style_id {bad}; the build makes "
+                         "'seg' and 'elem'")
+    if not any(s.enabled for s in styles):
+        raise ValueError(f"{path}: no display style is enabled")
+    return styles
+
+
+def load_production_sources(path="config/production_sources.tsv") -> dict:
+    """{source_id: [url_prefix, ...]}"""
+    df, _ = _read_tsv(path)
+    out: dict = {}
+    for _, r in df.iterrows():
+        out.setdefault(r["source_id"].strip(), []).append(r["url_prefix"].strip())
+    return out
