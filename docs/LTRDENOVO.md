@@ -1,4 +1,6 @@
-# LTRDeNovo (NGSEP)
+# NGSEP
+
+The configuration and the file names refer to this tool by the id `ltrdenovo`.
 
 `scope=ltr_only` · `rm_fields=no` · `ran=yes` (GCA_951799975.1)
 
@@ -93,16 +95,16 @@ tool.
 
 ## Contribution, and a caveat worth reading
 
-After merging its 1.416 Mb of self-overlap (nested element calls), LTRDeNovo
+After merging its 1.416 Mb of self-overlap (nested element calls), NGSEP
 covers 5.654 Mb, of which only 0.145 Mb is called by no other tool. 97.4% of its
 territory is corroborated by at least one other tool.
 
 Against the other LTR specialist it is strikingly non-redundant: fastLTR and
-LTRDeNovo intersect over just 1.506 Mb, a Jaccard of 0.102, and 73.4% of
-LTRDeNovo's bp are not called by fastLTR at all. Two tools nominally solving the
+NGSEP intersect over just 1.506 Mb, a Jaccard of 0.102, and 73.4% of
+NGSEP's bp are not called by fastLTR at all. Two tools nominally solving the
 same problem overlap less than any other pair in the manifest.
 
-That non-redundancy comes with a caveat. Only **37.3%** of LTRDeNovo's territory
+That non-redundancy comes with a caveat. Only **37.3%** of NGSEP's territory
 is classified `LTR*` by the summary's independently derived consensus, against
 **98.1%** for fastLTR. Splitting by detection method shows the effect is not
 uniform:

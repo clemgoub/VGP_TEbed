@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Convert an LTRDeNovo (NGSEP) GFF3 to the pipeline's 16-column BED.
+"""Convert an NGSEP GFF3 to the pipeline's 16-column BED.
 
-LTRDeNovo predicts LTR retrotransposons only, and publishes coordinates as a
+NGSEP predicts LTR retrotransposons only, and publishes coordinates as a
 GFF3 with `source=NGSEP`.
 
 FEATURE SELECTION. The GFF3 describes each insertion at two nested levels plus
@@ -26,7 +26,7 @@ matters for the structural ones -- but it always matters in the same direction.
 Keeping repeat_region also avoids double-counting: emitting both levels would
 report the same insertion twice and inflate coverage and tool support.
 
-DIVERGENCE. LTRDeNovo writes no divergence, identity, or score for any feature
+DIVERGENCE. NGSEP writes no divergence, identity, or score for any feature
 (GFF3 columns 6 and 8 are `.` throughout, and no attribute carries one). Every
 record is therefore emitted with perc_div = NA, and the tool is registered
 `rm_fields=no` in config/tools.tsv so it contributes to existence and
@@ -113,7 +113,7 @@ def convert(infile, outfile):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("gff", help="LTRDeNovo GFF3 (optionally .gz)")
+    ap.add_argument("gff", help="NGSEP GFF3 (optionally .gz)")
     ap.add_argument("-o", "--out", required=True, help="output BED16")
     args = ap.parse_args()
     with opener(args.gff) as fh, open(args.out, "w") as out:

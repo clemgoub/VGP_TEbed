@@ -6,7 +6,7 @@
 
 Supplied locally as native BED5 (`GCA_951799975.1_fGobNig1.1_genomic.10kb.bed`,
 26 KB). Not yet on GenomeArk; a prototype accommodation like Pantera and
-LTRDeNovo — see `docs/INPUT_FORMAT.md` §6.
+NGSEP — see `docs/INPUT_FORMAT.md` §6.
 
 ## Native format
 
