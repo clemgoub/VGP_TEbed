@@ -184,8 +184,9 @@ class Plan:
     hover_suffix: str = ""         # appended to segment hovers of All tracks
     view_limit: int = 3            # upper bound of the tool-support scale
     hide_empty: bool = False       # composites carry hideEmptySubtracks
-    matrix: bool = False           # lane composites carry summary x lane
-    grouped: bool = False          # divergence and single-tool are composites
+    # {composite name: (shortLabel, longLabel)}, in display order. One
+    # composite per summary holds its lanes, divergence and single-tool track.
+    composites: dict = field(default_factory=dict)
     same_everywhere: bool = False  # every directory holds the same file names
     not_run: list = field(default_factory=list)
 
@@ -433,6 +434,55 @@ def _uniform(tools, lanes, styles, rows, summaries) -> list:
     return T
 
 
+SUMMARY_COMPOSITES = {
+    "Core": ("Core", "VGP Repeats (core)",
+             "Core summary: tool support per lane, divergence and single-tool "
+             "calls, counting the core tools"),
+    "Complete": ("Compl", "VGP Repeats (complete)",
+                 "Complete summary: tool support per lane, divergence and "
+                 "single-tool calls, counting every tool run"),
+    "Partial": ("Part", "VGP Repeats (partial)",
+                "Partial summary: tool support per lane, divergence and "
+                "single-tool calls, counting every tool run"),
+    "All": ("All", "VGP Repeats (all)",
+            "All tools run on this assembly: tool support per lane, "
+            "divergence and single-tool calls. No data where a track would "
+            "equal its Core counterpart"),
+}
+
+
+def _group_by_summary(plan: Plan, styles) -> None:
+    """Give every lane, divergence and single-tool track its summary's
+    composite as parent, with a label that names the summary and an order
+    inside the composite: segment lanes, element lanes, divergence,
+    single-tool."""
+    style_order = {st.style_id: i for i, st in enumerate(styles)}
+    members: dict = {}
+    for t in plan.tracks:
+        if t.kind not in ("lane", "div", "unique"):
+            continue
+        S = next(k for k in ("Core", "Complete", "Partial", "All")
+                 if k in t.track)
+        word = SUMMARY_COMPOSITES[S][0]
+        t.parent = f"vgpRepeats{S}"
+        if t.kind == "lane":
+            lane_word = t.short_label.split(": ", 1)[1]
+            t.short_label = f"{word} {t.style}: {lane_word}"
+        else:
+            t.short_label = f"{word} " + ("divergence" if t.kind == "div"
+                                         else "single-tool")
+        t.subgroups = ""
+        members.setdefault(S, []).append(t)
+    for S in ("Core", "Complete", "Partial", "All"):
+        rows = members.get(S, [])
+        rows.sort(key=lambda t: ({"lane": 0, "div": 1, "unique": 2}[t.kind],
+                                 style_order.get(t.style, 0)))
+        for i, t in enumerate(rows):
+            t.priority = str(i + 1)
+        if any(t.in_hub for t in rows):
+            plan.composites[f"vgpRepeats{S}"] = SUMMARY_COMPOSITES[S][1:]
+
+
 def plan_tracks(assembly, tools, lanes, styles, runs, layout="uniform",
                 build_kind="production") -> Plan:
     """Decide the summaries and every track of one assembly directory."""
@@ -458,12 +508,13 @@ def plan_tracks(assembly, tools, lanes, styles, runs, layout="uniform",
                 not_run=not_run)
     if layout == "per-assembly":
         plan.view_limit = max(1, len(all_tools(comb, tools, ran)))
-        plan.matrix = summaries == ("core", "complete")
+        _group_by_summary(plan, styles)
         return plan
     plan.tracks = _uniform(tools, lanes, styles, rows, summaries)
     plan.view_limit = max(1, len([t for t in comb.tools
                                   if tools[t].hub_track and tools[t].tier != "none"]))
-    plan.hide_empty = plan.matrix = plan.grouped = plan.same_everywhere = True
+    plan.hide_empty = plan.same_everywhere = True
+    _group_by_summary(plan, styles)
     if summaries == ("partial",):
         missing = [t.tool_id for t in tools
                    if t.tier == "core_required" and t.tool_id not in ran]

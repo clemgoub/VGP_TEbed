@@ -260,9 +260,10 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
         assert (asm / f"{name}.bb").exists(), name
     assert not (asm / "repeatDivergence.bw").exists()
     trackdb = (asm / "trackDb.txt").read_text()
-    assert "track repeatSegments" in trackdb and "track repeatElements" in trackdb
-    assert trackdb.count("parent repeatSegments on") == 6
-    assert trackdb.count("parent repeatElements on") == 6
+    # one top-level composite per summary, no superTrack
+    assert "superTrack" not in trackdb
+    assert trackdb.count("parent vgpRepeatsCore on") == 8
+    assert trackdb.count("parent vgpRepeatsAll on") == 8
 
 
 # ---- element conflict rules -------------------------------------------------

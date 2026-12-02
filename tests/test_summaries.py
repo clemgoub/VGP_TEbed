@@ -170,7 +170,9 @@ def test_a_complete_track_equal_to_core_is_not_built(cartoon):
         assert present in files
     trackdb = (asm / "trackDb.txt").read_text()
     assert "repeatSegCompleteTandem" not in trackdb
-    assert "subGroup1 summary Summary core=Core complete=Complete" in trackdb
+    assert "shortLabel VGP Repeats (core)" in trackdb
+    assert "shortLabel VGP Repeats (complete)" in trackdb
+    assert "superTrack" not in trackdb
     urls = [l.split()[1] for l in trackdb.splitlines() if l.strip().startswith("bigDataUrl")]
     assert sorted(urls) == files and len(set(urls)) == len(urls)
     doc = (asm / "documentation.html").read_text()
@@ -194,7 +196,14 @@ def test_core_tracks_are_listed_before_complete(cartoon):
                         ("repeatSupportCore", "repeatSupportExt"),
                         ("toolUniqueCore", "toolUniqueComplete")):
         assert trackdb.index(f"track {core}\n") < trackdb.index(f"track {other}\n")
-    assert trackdb.count("parent repeatSegments on") == 5
+    assert trackdb.index("track vgpRepeatsCore\n") < trackdb.index("track vgpRepeatsComplete\n")
+    # Core: 3 + 3 lanes, divergence, single-tool. Complete: no tandem lanes
+    # and no divergence track on this fixture.
+    assert trackdb.count("parent vgpRepeatsCore on") == 8
+    assert trackdb.count("parent vgpRepeatsComplete on") == 5
+    top = [l.split()[1] for l in trackdb.splitlines() if l.startswith("track ")]
+    assert top == ["vgpRepeatsCore", "vgpRepeatsComplete", "repeatSupport",
+                   "repeatSupportFrac", "repeatByTool"]
     # per-tool tracks: tool colour (no itemRgb), class-first hover, squish
     stanza = trackdb.split("track repeat_rm2\n")[1].split("\n\n")[0]
     assert "itemRgb" not in stanza and "visibility squish" in stanza
@@ -208,7 +217,10 @@ def test_no_extension_tool_gives_one_summary(tmp_path):
     _, asm, work = run_build(tmp_path, "core", CORE_ONLY)
     assert not [f for f in os.listdir(asm) if "Complete" in f]
     trackdb = (asm / "trackDb.txt").read_text()
-    assert "Complete" not in trackdb and "subGroup" not in trackdb
+    assert "Complete" not in trackdb and "complete" not in trackdb
+    top = [l.split()[1] for l in trackdb.splitlines() if l.startswith("track ")]
+    assert top == ["vgpRepeatsCore", "repeatSupportCore",
+                   "repeatSupportFracCore", "repeatByTool"]
     assert "a Complete summary would equal Core and is not built" in \
         (asm / "documentation.html").read_text().replace("\n", " ")
     assert segs(work, "repeatSegCoreTE") == [
@@ -222,6 +234,8 @@ def test_partial_never_names_core(tmp_path):
     assert "repeatSegPartialTE.bb" in names and "toolUniquePartial.bb" in names
     trackdb = (asm / "trackDb.txt").read_text()
     assert "Core" not in trackdb and "Complete" not in trackdb
+    assert "shortLabel VGP Repeats (partial)" in trackdb
+    assert "(core)" not in trackdb
     for r in bed(work, "repeatSegPartialTE") + bed(work, "repeatSegPartialCombined"):
         assert "core" not in r[-1]
     assert hover(work, "repeatSegPartialTE", 1000, 3000).startswith(
@@ -334,7 +348,10 @@ def test_uniform_layout_has_one_trackdb_for_three_kinds_of_assembly(tmp_path):
     assert hub.check_hub(str(root), same_everywhere=True) == []
     trackdb = (dirs[0] / "trackDb.txt").read_text()
     assert "Complete" not in trackdb and "Partial" not in trackdb
-    assert trackdb.count("hideEmptySubtracks on") == 5
+    assert trackdb.count("hideEmptySubtracks on") == 3
+    top = [l.split()[1] for l in trackdb.splitlines() if l.startswith("track ")]
+    assert top == ["vgpRepeatsCore", "vgpRepeatsAll", "repeatSupport",
+                   "repeatSupportFrac", "repeatByTool"]
 
 
 @pytest.mark.parametrize("hits,other", [(CARTOON, "Complete"), (PARTIAL, "Partial"),
