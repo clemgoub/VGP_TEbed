@@ -29,6 +29,11 @@ EXTENDED = CORE_ONLY + [("fastltr", 8000, 8600, "LTR/Gypsy", 4.0),
                         ("satellome", 9000, 9500, "Satellite")]
 
 
+# both display styles on; the shipped config has the element style off
+BOTH_STYLES = os.path.join(os.path.dirname(__file__), "data",
+                           "display_styles_both.tsv")
+
+
 def run_build(tmp_path, name, hits, layout="per-assembly", rm2="2.0.8",
               accession="GCA_000000001.1", hub_dir=None, extra=()):
     """Build a fixture. Returns (hub root, assembly dir, work dir)."""
@@ -48,6 +53,8 @@ def run_build(tmp_path, name, hits, layout="per-assembly", rm2="2.0.8",
     argv = ["build", "--assembly", accession, "--sizes", str(sizes),
             "--out", str(hub_root), "--work", str(work), "--test-inputs",
             "--layout", layout, "--no-all-tool-segmentation", *extra]
+    if "--styles" not in extra:
+        argv += ["--styles", BOTH_STYLES]
     for tool, lines in rows.items():
         p = src / f"{tool}.bed"
         p.write_text("\n".join(lines) + "\n")
@@ -401,7 +408,7 @@ def test_a_tool_without_a_shared_stanza_stops_a_uniform_build(tmp_path):
                                             ("seg", "repeatSeg", "repeatElem")])
 def test_a_display_style_can_be_switched_off(tmp_path, off, gone, kept):
     styles = tmp_path / "styles.tsv"
-    lines = open(os.path.join(CFG, "display_styles.tsv")).read().splitlines()
+    lines = open(BOTH_STYLES).read().splitlines()
     styles.write_text("\n".join(
         l.replace("\tyes\t", "\tno\t") if l.startswith(off + "\t") else l
         for l in lines) + "\n")
@@ -410,3 +417,12 @@ def test_a_display_style_can_be_switched_off(tmp_path, off, gone, kept):
     assert not [f for f in names if f.startswith(gone)]
     assert [f for f in names if f.startswith(kept)]
     assert gone not in (asm / "trackDb.txt").read_text()
+
+
+def test_shipped_config_builds_segments_only(tmp_path):
+    shipped = os.path.join(CFG, "display_styles.tsv")
+    _, asm, _ = run_build(tmp_path, "sh", CARTOON, extra=("--styles", shipped))
+    names = os.listdir(asm)
+    assert [f for f in names if f.startswith("repeatSeg")]
+    assert not [f for f in names if f.startswith("repeatElem")]
+    assert "repeatElem" not in (asm / "trackDb.txt").read_text()

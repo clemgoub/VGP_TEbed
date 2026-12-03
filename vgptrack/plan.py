@@ -12,8 +12,8 @@ of them tests the layout.
 
 Two layouts hold the same data:
 
-per-assembly  each directory lists only the tracks it has; Complete and
-              Partial tracks carry those words in their names.
+per-assembly  the default. Each directory lists only the tracks it has;
+              Complete and Partial tracks carry those words in their names.
 uniform       every directory has the same file names and the same
               trackDb.txt. Complete and Partial are both named All, and a
               track with no data on an assembly is a file with zero items.
@@ -26,7 +26,7 @@ import re
 from dataclasses import dataclass, field
 
 COMBINED_LANE = "combined"
-LAYOUTS = ("uniform", "per-assembly")
+LAYOUTS = ("per-assembly", "uniform")
 ACCESSION_RE = re.compile(r"^GC[AF]_\d{9}\.\d+$")
 CORE_TIERS = ("core_required", "core")
 
@@ -483,7 +483,7 @@ def _group_by_summary(plan: Plan, styles) -> None:
             plan.composites[f"vgpRepeats{S}"] = SUMMARY_COMPOSITES[S][1:]
 
 
-def plan_tracks(assembly, tools, lanes, styles, runs, layout="uniform",
+def plan_tracks(assembly, tools, lanes, styles, runs, layout="per-assembly",
                 build_kind="production") -> Plan:
     """Decide the summaries and every track of one assembly directory."""
     if layout not in LAYOUTS:

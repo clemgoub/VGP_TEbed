@@ -249,21 +249,28 @@ def test_simulated_build_passes_lane_checks(tmp_path, monkeypatch):
     argv = ["build", "--assembly", "GCA_000000000.1",
             "--sizes", os.path.join(REPO, "tests", "data", "test.chrom.sizes"),
             "--out", str(tmp_path / "hub"), "--work", str(tmp_path / "work"),
-            "--test-inputs", "--tool-version", "rm2=2.0.8"]
+            "--test-inputs", "--tool-version", "rm2=2.0.8",
+            # both display styles: the shipped config has the element style off
+            "--styles", os.path.join(REPO, "tests", "data",
+                                     "display_styles_both.tsv")]
     for tool, path in beds.items():
         argv += ["--bed", f"{tool}={path}"]
     # build() exits non-zero if a lane check, a directory check or hubCheck fails
     assert cli.main(argv) == 0
     asm = tmp_path / "hub" / "GCA_000000000.1"
-    for name in ("repeatSegCoreCombined", "repeatSegCoreTE", "repeatSegAllTE",
-                 "repeatElemCoreCombined", "repeatElemAllCombined"):
+    for name in ("repeatSegCoreCombined", "repeatSegCoreTE", "repeatSegCompleteTE",
+                 "repeatElemCoreCombined", "repeatElemCompleteCombined"):
         assert (asm / f"{name}.bb").exists(), name
     assert not (asm / "repeatDivergence.bw").exists()
     trackdb = (asm / "trackDb.txt").read_text()
     # one top-level composite per summary, no superTrack
     assert "superTrack" not in trackdb
-    assert trackdb.count("parent vgpRepeatsCore on") == 8
-    assert trackdb.count("parent vgpRepeatsAll on") == 8
+    # per-assembly layout, the default: Complete tracks under their own name,
+    # and no tandem lane because the simulation has no tandem tool
+    assert "vgpRepeatsAll" not in trackdb
+    for summary in ("Core", "Complete"):
+        n = trackdb.count(f"parent vgpRepeats{summary} on")
+        assert n == len(list(asm.glob(f"*{summary}*.bb"))) == 6
 
 
 # ---- element conflict rules -------------------------------------------------
