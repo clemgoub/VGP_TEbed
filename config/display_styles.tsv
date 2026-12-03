@@ -13,4 +13,4 @@
 #
 style_id	file_prefix	enabled	composite	bed_standard	composite_short_label	composite_long_label
 seg	repeatSeg	yes	repeatSegments	9	Repeat support segments	One feature per change of supporting-tool set; label = tool count, colour = class (lighter = fewer tools)
-elem	repeatElem	yes	repeatElements	12	Repeat elements (merged)	Compact view: adjacent compatible segments merged into elements; thick = all eligible tools agree
+elem	repeatElem	no	repeatElements	12	Repeat elements (merged)	Compact view: adjacent compatible segments merged into elements; thick = all eligible tools agree

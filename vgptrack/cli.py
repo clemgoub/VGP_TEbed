@@ -12,10 +12,10 @@ its version and the URL of the production file it was converted from. A tool
 of config/tools.tsv with no row did not run. The table decides the summaries
 of the assembly (Core and Complete, Core alone, or Partial; vgptrack/plan.py).
 
---layout sets how the hub directory is laid out. `uniform` (default) writes
-the same file names and the same trackDb.txt in every assembly directory, with
-a zero-item file where a track has no data. `per-assembly` writes only the
-tracks an assembly has.
+--layout sets how the hub directory is laid out. `per-assembly` (default)
+writes only the tracks an assembly has. `uniform` writes the same file names
+and the same trackDb.txt in every assembly directory, with a zero-item file
+where a track has no data.
 
 Fixture inputs are given with --bed TOOL=PATH and --test-inputs. Such a build
 is marked as a test build.
@@ -572,11 +572,11 @@ def main(argv=None) -> int:
     b.add_argument("--test-inputs", action="store_true",
                    help="fixture inputs: skip the production-source check and "
                         "mark the build as a test build")
-    b.add_argument("--layout", choices=plan.LAYOUTS, default="uniform",
-                   help="uniform (default): identical file names and "
-                        "trackDb.txt in every assembly directory, zero-item "
-                        "files where a track has no data. per-assembly: only "
-                        "the tracks the assembly has")
+    b.add_argument("--layout", choices=plan.LAYOUTS, default="per-assembly",
+                   help="per-assembly (default): only the tracks the assembly "
+                        "has. uniform: identical file names and trackDb.txt "
+                        "in every assembly directory, zero-item files where "
+                        "a track has no data")
     b.add_argument("--one-file", action="store_true",
                    help="write a one-file hub.txt (useOneFile on) for a "
                         "one-assembly prototype; the default is hub.txt + "

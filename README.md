@@ -12,7 +12,7 @@
 >   labels may change.
 > - Formats, field names and semantics **will change without notice** and
 >   without migration paths.
-> - Only **one assembly** has been built end to end.
+> - Only **three assemblies** have been built end to end.
 > - This is **not** the official VGP repeat annotation. It is a transparency
 >   layer showing what existing tools currently say, published while the
 >   official pipeline is being developed.
@@ -45,17 +45,22 @@ evidence.
 ## What it produces
 
 A UCSC track hub (`hub.txt`, `genomes.txt` and one directory per assembly, also
-loadable in IGV). The hub is named "VGP Repeats" and has five entries:
+loadable in IGV). The hub is named "VGP Repeats". An assembly has the last three
+entries and, above them, the summaries it qualifies for:
 
 | Entry | What it shows |
 |---|---|
 | **VGP Repeats (core)** | the Core summary, which counts the core tools only |
-| **VGP Repeats (all)** | the same eight tracks, counting every tool run on the assembly; a track has data only where its tool list differs from the Core one |
+| **VGP Repeats (complete)** | the same tracks, counting every tool run on the assembly; a track is built only where its tool list differs from the Core one |
+| **VGP Repeats (partial)** | replaces the two entries above on an assembly where a required tool was not run |
 | **Tool Support** | per-base number of core tools calling a repeat, with the other tools stacked on top |
 | **Support Fraction** | supporting tools as a fraction of the tools able to call the class, one line per summary |
 | **Repeats by Tool** | each tool's full output, with the tool's own class label kept verbatim |
 
-Each summary holds eight tracks:
+Each summary holds up to eight tracks. A lane with no tool run on the assembly
+has no track. The element tracks are switched off in `config/display_styles.tsv`
+since 2026-12-02, so a build with the shipped configuration writes the segment
+tracks, the divergence track and the single-tool track:
 
 | Track | What it shows |
 |---|---|
@@ -90,12 +95,15 @@ so they add support and take no part in the class vote.
 
 ### Layouts
 
-With `--layout uniform` (the default) every assembly directory has
-the same file names and the same `trackDb.txt`. A track with no data on an
-assembly is a zero-item file, and `trackDb.txt` sets `hideEmptySubtracks on`.
-With `--layout per-assembly` the build writes only the tracks the assembly has,
-and names the entries "VGP Repeats (core)" and "VGP Repeats (complete)", or
-"VGP Repeats (partial)" alone.
+With `--layout per-assembly` (the default) the build writes only the tracks the
+assembly has, so `trackDb.txt` differs between assemblies. UCSC told us on
+2026-12-02 that this is accepted and that a track with no data should be left
+out.
+
+With `--layout uniform` every assembly directory has the same file names and the
+same `trackDb.txt`. The Complete and Partial entries are both named "VGP Repeats
+(all)", a track with no data on an assembly is a zero-item file, and
+`trackDb.txt` sets `hideEmptySubtracks on`.
 
 ![The hub on the UCSC Genome Browser](report/ucsc_hub_view.png)
 
@@ -111,8 +119,8 @@ single Repeat Summary track.*
 
 ## Status
 
-One assembly is built end to end: `GCA_951799975.1` (*Gobius niger*, black
-goby). `config/tools.tsv` lists ten tools, and the goby build of 2026-12-01
+Three assemblies are built end to end. The first was `GCA_951799975.1`
+(*Gobius niger*, black goby). `config/tools.tsv` lists ten tools, and the goby build of 2026-12-01
 used nine of them: RepeatModeler2, EDTA, Pantera, FasTAN, fastLTR, REPET, Satellome,
 TRF (simpleRepeat) and WM+SDust (WindowMasker). `scripts/fetch_production_inputs.py`
 downloads every input from GenomeArk, or from the assembly's UCSC GenArk track
@@ -135,13 +143,26 @@ tools, so the build wrote a Core and a Complete summary:
 | Complete | TE | 5 | 4,848,627 | 2,201,629 | 439.5 Mb |
 | Complete | tandem | 3 | 461,015 | 257,939 | 101.2 Mb |
 
-The build took 67 minutes and 30.4 GB of memory at its peak on a laptop, and
+This table is from the build of 2026-12-01, which still wrote the element
+tracks. It took 67 minutes and 30.4 GB of memory at its peak on a laptop, and
 `hubCheck` reports no error on the result. We plan to run production builds on
 an HPC cluster.
 
 ### Hosting
 
-A test copy of the goby hub is served from GenomeArk. UCSC has
+A test hub with three assemblies is served from GenomeArk. We built it on
+2026-12-02 with the per-assembly layout and the element tracks off:
+
+| Assembly | Summary | Tools counted | Build time |
+|---|---|---|---|
+| Black goby `GCA_951799975.1` | Core + Complete | 6 and 9 | 37 min |
+| Spotted ratfish `GCA_035084275.1` | Core + Complete | 6 and 7 | 37 min |
+| Plain spadefoot toad `GCF_027358695.1` | Partial | 6 | 13 min |
+
+Each build used about 30 GB of memory at its peak. The toad has no
+RepeatModeler2 2.0.8 run under its accession, which makes it Partial.
+
+UCSC has
 offered to copy the tracks to its own servers. We will ask for that once the
 tracks are final, and serve the hubs from GenomeArk until then.
 
@@ -219,7 +240,7 @@ python -m vgptrack.cli build \
 `--bed` inputs are fixtures and need `--test-inputs`, which marks the hub as a
 test build. `--assembly` must have the form of a GenBank or RefSeq accession.
 
-Expected output: `Core assembly, layout uniform, test build`,
+Expected output: `Core assembly, layout per-assembly, test build`,
 `9,348 segments over 1,025,484 bp`, `hubCheck: clean`.
 
 A production build reads a run table, one row per tool run on the assembly. The
@@ -272,8 +293,8 @@ A production build stops with an error when:
 - `--bed` or `--no-check` is given without `--test-inputs`.
 
 The build does not refuse an assembly that lacks a tool. If the missing tool is
-`core_required`, the assembly gets a Partial summary. In the uniform layout the
-tool's own track is then a zero-item file.
+`core_required`, the assembly gets a Partial summary. The tool has no track of
+its own on that assembly, or a zero-item file in the uniform layout.
 
 ## Deposition tracker
 
