@@ -189,6 +189,7 @@ class Plan:
     composites: dict = field(default_factory=dict)
     same_everywhere: bool = False  # every directory holds the same file names
     not_run: list = field(default_factory=list)
+    build: dict = field(default_factory=dict)   # build stamp (buildinfo.py)
 
     def get(self, kind, data=None, lane_id=None, style=None):
         return [t for t in self.tracks if t.kind == kind

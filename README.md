@@ -280,6 +280,25 @@ UCSC GenArk, so there is nothing to download. See [docs/TESTING.md](docs/TESTING
 The session writer still lists the track names used before the Core and
 Complete summaries; it has not been updated.
 
+### Build stamp
+
+The build records, in every assembly directory, which code built it. It writes the
+commit hash, the build date, the layout, the vocabulary version and the
+checksum of each input to `build_info.json`. The documentation page of the
+tracks shows the same in a "Build" section, with one line to quote when
+reporting a problem, for example:
+
+```
+GCA_951799975.1, built 2026-12-03 02:10 UTC, code fe94ee4a1b (hub-2026-12-03), production build, layout per-assembly, vocabulary dfam-rm-2026.1-draft
+```
+
+In the per-assembly layout the line is also a comment at the top of
+`trackDb.txt`. A tag on the commit appears in brackets after the hash.
+
+The build reads the commit from git. Where the code is installed without its
+`.git` directory, set `VGPTRACK_COMMIT` to the installed commit. A test build
+from a tree with uncommitted changes says so in its stamp.
+
 ### What the build refuses
 
 A production build stops with an error when:
@@ -290,7 +309,9 @@ A production build stops with an error when:
   the tool (`config/production_sources.tsv` lists the prefixes);
 - a `run_accession` is not the assembly and the row has no `same_sequences`
   statement;
-- `--bed` or `--no-check` is given without `--test-inputs`.
+- `--bed` or `--no-check` is given without `--test-inputs`;
+- the code or config has uncommitted changes, or its commit cannot be read
+  (see [Build stamp](#build-stamp)).
 
 The build does not refuse an assembly that lacks a tool. If the missing tool is
 `core_required`, the assembly gets a Partial summary. The tool has no track of
