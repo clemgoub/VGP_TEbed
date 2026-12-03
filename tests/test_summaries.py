@@ -426,3 +426,58 @@ def test_shipped_config_builds_segments_only(tmp_path):
     assert [f for f in names if f.startswith("repeatSeg")]
     assert not [f for f in names if f.startswith("repeatElem")]
     assert "repeatElem" not in (asm / "trackDb.txt").read_text()
+
+
+# ---- build stamp --------------------------------------------------------------
+
+def test_build_stamp_is_in_the_directory_the_page_and_the_trackdb(tmp_path):
+    import json
+    from vgptrack import buildinfo
+    _, asm, _ = run_build(tmp_path, "bs", EXTENDED)
+    stamp = json.loads((asm / "build_info.json").read_text())
+    code = buildinfo.code_version()
+    assert stamp["commit"] == code["commit"]
+    assert stamp["uncommitted_changes"] == bool(code["uncommitted"])
+    assert stamp["build_kind"] == "test" and stamp["layout"] == "per-assembly"
+    assert set(stamp["inputs"]) == {h[0] for h in EXTENDED}
+    line = buildinfo.one_line(stamp)
+    assert stamp["commit"][:10] in line
+    assert "<h3>Build</h3>" in (asm / "documentation.html").read_text()
+    assert line in (asm / "documentation.html").read_text()
+    assert "# Build: " + line in (asm / "trackDb.txt").read_text()
+
+
+def test_uniform_trackdb_has_no_build_stamp(tmp_path):
+    _, asm, _ = run_build(tmp_path, "bu", EXTENDED, layout="uniform")
+    assert "# Build:" not in (asm / "trackDb.txt").read_text()
+    assert (asm / "build_info.json").exists()
+    assert "<h3>Build</h3>" in (asm / "documentation.html").read_text()
+
+
+def test_production_build_needs_a_commit_and_a_clean_tree():
+    from vgptrack import buildinfo
+    clean = {"commit": "a" * 40, "tag": "", "uncommitted": [], "source": "git"}
+    assert buildinfo.refuse_reason(clean) == ""
+    assert "vgptrack/plan.py" in buildinfo.refuse_reason(
+        dict(clean, uncommitted=["vgptrack/plan.py"]))
+    assert buildinfo.ENV_COMMIT in buildinfo.refuse_reason(dict(clean, commit=""))
+
+
+def test_code_version_outside_git_reads_the_environment(tmp_path, monkeypatch):
+    from vgptrack import buildinfo
+    monkeypatch.delenv(buildinfo.ENV_COMMIT, raising=False)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    assert buildinfo.code_version(str(tmp_path))["commit"] == ""
+    monkeypatch.setenv(buildinfo.ENV_COMMIT, "b" * 40)
+    got = buildinfo.code_version(str(tmp_path))
+    assert got["commit"] == "b" * 40 and got["source"] == buildinfo.ENV_COMMIT
+
+
+def test_page_describes_only_the_enabled_styles(tmp_path):
+    shipped = os.path.join(CFG, "display_styles.tsv")
+    _, asm, _ = run_build(tmp_path, "ps", CARTOON, extra=("--styles", shipped))
+    page = (asm / "documentation.html").read_text()
+    assert "Repeat support segments" in page
+    assert "Repeat elements (merged)" not in page and "two ways" not in page
+    _, both, _ = run_build(tmp_path, "pb", CARTOON)
+    assert "Repeat elements (merged)" in (both / "documentation.html").read_text()

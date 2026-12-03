@@ -32,7 +32,8 @@ import time
 import numpy as np
 import pandas as pd
 
-from . import __version__, bigfiles, hub, ingest, plan, segment, summary, vocab
+from . import (__version__, bigfiles, buildinfo, hub, ingest, plan, segment,
+               summary, vocab)
 
 
 def _log(msg: str) -> None:
@@ -435,6 +436,10 @@ def build(args: argparse.Namespace) -> int:
         sys.exit(f"error: {e}")
     if not runs:
         sys.exit("error: the run table is empty; nothing to build")
+    code = buildinfo.code_version()
+    if not test and buildinfo.refuse_reason(code):
+        sys.exit("error: a production build is stamped with the commit of "
+                 "its code, and " + buildinfo.refuse_reason(code))
 
     outdir = os.path.join(args.out, args.assembly)
     os.makedirs(outdir, exist_ok=True)
@@ -495,6 +500,9 @@ def build(args: argparse.Namespace) -> int:
     write_placeholders(args, outdir, p)
 
     # --- hub configuration -------------------------------------------------
+    p.build = buildinfo.make_stamp(p, code, styles, cmap.version, runs)
+    buildinfo.write(outdir, p.build)
+    _log("build stamp: " + buildinfo.one_line(p.build))
     hub.write_trackdb(p, os.path.join(outdir, "trackDb.txt"),
                       vocab_version=cmap.version,
                       tool_track_colour=args.tool_track_colour, styles=styles)
@@ -502,7 +510,7 @@ def build(args: argparse.Namespace) -> int:
                    settings={"segment_split": args.segment_split,
                              "sliver": args.sliver,
                              "tool_track_colour": args.tool_track_colour},
-                   palette=palette)
+                   palette=palette, styles=styles)
     try:
         hub.write_hub_files(args.out, email=args.email, hub_name=args.hub_name,
                             short_label=args.hub_short_label,
