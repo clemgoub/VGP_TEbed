@@ -1,0 +1,7 @@
+id	label	short	kind	role	file	column	twin_column	adds_rows	source
+publication	Publication table	publication table	table	reference	publication_table.tsv	accession		yes	Supplementary Table 2 of the VGP Phase I freeze spreadsheet, column "Accession # for main haplotype (v2)"
+shujun	Shujun's table	Shujun's table	table	reference	shujun_table.tsv	genbank_id	refseq_id	no	Spreadsheet "VGP TE benchmarking species", column GenBank_ID
+freeze_table	Clement's table (freeze 1.3)	Clement's table	freeze	reference					VGP_freeze1.3_04-20-26.csv on GenomeArk, column Accession
+most_used	Version used by most tools	most used version	most_used	reference					Computed from the deposits
+ucsc	Served by UCSC	UCSC	ucsc	reference					Computed from the UCSC assembly lists
+cactus	Cactus alignment (577 species)	Cactus	table	shown	shujun_table.tsv	cactus_577_acc		no	Spreadsheet "VGP TE benchmarking species", column CACTUS_577_Acc
