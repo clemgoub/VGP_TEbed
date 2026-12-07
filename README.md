@@ -330,20 +330,34 @@ counts of the first snapshots are in [docs/TRACKER.md](docs/TRACKER.md).
 
 ### Reading the page
 
-The switch at the top sets what a deposit is compared with. It has three
-positions:
+The switch at the top sets what a deposit is compared with. It has six
+positions: five references, then a view without a reference. The page opens on
+the first.
 
-| Position | Rows | What a cell shows |
-|---|---|---|
-| accession in the freeze table | one per freeze assembly | status of the deposit against the accession in the freeze table |
-| version used by most tools | one per freeze assembly | the same status against the version that most tools ran on |
-| none (colour by collection and version) | one per freeze assembly | no status: the colour gives the collection of the name the file carries (GenBank, RefSeq, ToLID) and the shade gives the version |
+| Position | Reference accession |
+|---|---|
+| Publication table (default) | main-haplotype accession of the freeze table prepared for the publication |
+| Shujun's table | `GenBank_ID` column of the spreadsheet "VGP TE benchmarking species" |
+| Clement's table (freeze 1.3) | `Accession` column of `VGP_freeze1.3_04-20-26.csv` on GenomeArk |
+| Version used by most tools | the version that the largest number of tools ran on |
+| Served by UCSC | the version that the UCSC Genome Browser serves |
+| none (colour by collection and version) | no reference and no status: the colour gives the collection of the name the file carries (GenBank, RefSeq, ToLID) and the shade gives the version |
 
-Under the first two positions, an annotation is "usable" when every nuclear
-sequence of the reference accession is the same record in the assembly the tool
-ran on. Under the third, the page compares nothing with a reference. It shows
-where the files are, and the "Version conflicts" tab explains how two versions
-of one assembly differ when the tools are split between them.
+Under a reference, a cell shows the status of the deposit against the reference
+accession. An annotation is "usable" when every nuclear sequence of the
+reference accession is the same record in the assembly the tool ran on. A
+GenBank accession and a RefSeq accession with the same nuclear records are one
+version, so either can be used. The "References" tab compares the five
+references with each other.
+
+The rows are the 579 assemblies of the freeze. Two species that only the
+publication table has (fXipGla1, fPlaTei1) follow in a block of their own. They
+are in no count of the page, and the tables mark them with `publication_only`
+in the column `species_set`.
+
+Without a reference, the page compares nothing. It shows where the files are,
+and the "Version conflicts" tab explains how two versions of one assembly
+differ when the tools are split between them.
 
 The page also has these controls:
 
@@ -354,14 +368,16 @@ The page also has these controls:
   in the totals.
 - The "Re-run lists by tool" tab lists, for one tool, the assemblies to run
   again and the accession to run on. That accession is the reference chosen
-  with the switch, so the tab needs one of the first two positions.
+  with the switch, so the tab needs one of the five references.
 - The tool-set boxes on the Overview decide which products the "complete"
   counts and filters refer to.
 - The address keeps the tab and the switch position, so a view can be shared
   as a link, for example
   <https://clemgoub.github.io/VGP_TEbed/#mismatch;by_version>. The tab names are
-  `overview`, `assemblies`, `mismatch`, `rerun`, `changes` and `methods`; the switch
-  positions are `most_used` and `by_version`.
+  `overview`, `assemblies`, `mismatch`, `refs`, `rerun`, `changes` and `methods`;
+  the switch positions are `publication`, `shujun`, `freeze_table`, `most_used`,
+  `ucsc` and `by_version`. An address without a switch position opens on
+  `publication`.
 
 ### Depositing data
 
@@ -370,10 +386,10 @@ assembly from the file name. Upload access to GenomeArk is not covered here.
 
 **Which accession to run on.** The "Re-run lists by tool" tab and
 `rerun_lists.tsv` give, for each tool and assembly, the accession to run on.
-It is the reference chosen with the switch. The accessions of the freeze table
-are in the `Accession` column of `VGP_freeze1.3_04-20-26.csv`. A GenBank
-accession and its RefSeq twin count as one version when their nuclear
-sequences are the same records.
+It is the reference chosen with the switch. `reference_accessions.tsv` lists
+the accession of every reference for each assembly. A GenBank accession and
+its RefSeq twin count as one version when their nuclear sequences are the same
+records.
 
 **Where the files go.** All paths are under `downstream_analyses/repeats/`.
 The tracker sees a file only when its path matches one of the patterns below.
@@ -439,7 +455,8 @@ The page header links to the tables that the builder writes next to it. The
 |---|---|
 | `deposition_status.tsv` | reference, assembly, product and deposit, with the status and the reason |
 | `version_mismatches.tsv` | reference, assembly and accession other than the reference |
-| `reference_versions.tsv` | assembly, with the freeze-table accession and the most used version |
+| `reference_accessions.tsv` | assembly, with the accession of each reference, a version label per reference, the UCSC state and the Cactus accession |
+| `reference_versions.tsv` | assembly, with the freeze-table accession and the most used version compared, and the usable annotations per reference |
 | `accession_versions.tsv` | assembly version that holds a deposit, with its tools and products |
 | `version_conflicts.tsv` | pair of versions of one assembly, with an `explanation` column |
 | `rerun_lists.tsv` | reference, tool and assembly whose deposit is missing or not usable, with the action and the target accession |
@@ -453,7 +470,7 @@ npm install --no-save jsdom && node tracker/test_tracker_page.js site
 ```
 
 The first command writes `site/index.html` and the tables. The second loads the
-page in jsdom and compares its counts with the tables (31 checks). To look at
+page in jsdom and compares its counts with the tables (41 checks). To look at
 the result, serve the folder and open <http://localhost:8000>:
 
 ```bash
@@ -499,6 +516,19 @@ by matching `regex` against the object key under
 - **Freeze table:** the builder reads `VGP_freeze1.3_04-20-26.csv` from
   GenomeArk at each run. A new freeze file needs its name changed in
   `FREEZE_KEY` at the top of `tracker/build_tracker.py`.
+- **Tables copied from spreadsheets:** the publication table and Shujun's
+  table are read from `tracker/publication_table.tsv` and
+  `tracker/shujun_table.tsv`, copies made on 7 December 2026. The builder does
+  not read the spreadsheets. After a change to a spreadsheet, export the tab
+  as CSV, run `python tracker/update_publication_table.py export.csv` or
+  `python tracker/update_shujun_table.py export.csv`, and commit the file.
+  The page shows the date of each copy.
+- **UCSC lists:** the builder fetches the GenArk list and the list of native
+  databases at each run. If UCSC does not answer, it uses the copy in
+  `.tracker-cache`; the page shows the date of the list.
+- **New reference:** add a row to `tracker/tracker_references.tsv`. A
+  reference that comes from a table also needs that table in `tracker/`, with
+  an `assembly_id` column and an accession column.
 - **Not live:** the page is a snapshot. It cannot list the bucket itself when
   it is served outside GenomeArk.
 

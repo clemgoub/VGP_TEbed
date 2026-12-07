@@ -1,6 +1,6 @@
 # GenomeArk deposition tracker for VGP repeat annotations
 
-Design note, version 5, 2 December 2026 (snapshot of the two references taken 2026-11-30T18:56:47Z; the figures of the view without a reference come from the snapshot of 1 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version. Version 5 adds the re-run lists by tool.
+Design note, version 7, 7 December 2026 (the figures of the freeze-table and most-used references come from the snapshot of 2026-11-30T18:56:47Z, those of the view without a reference from 1 December 2026, and those of the five references from 7 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version. Version 5 added the re-run lists by tool. Version 6 added the publication table as a third reference. Version 7 brings the references to five (publication table, Shujun's table, Clement's table, most used version, served by UCSC), makes the publication table the default, adds the two species that only the publication table has as rows of their own, and adds the References tab.
 
 ## Purpose
 
@@ -10,9 +10,14 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 
 - `tracker/build_tracker.py`: the builder (Python standard library only).
 - `tracker/tracker_products.tsv`: the product definitions, one row per product.
+- `tracker/tracker_references.tsv`: the reference definitions, one row per reference, in the order of the switch.
+- `tracker/publication_table.tsv`: the accessions of the publication freeze table, one row per species, copied from the spreadsheet on 7 December 2026.
+- `tracker/update_publication_table.py`: writes that file from a CSV export of the spreadsheet.
+- `tracker/shujun_table.tsv`: the accessions of Shujun's table (GenBank, RefSeq, Cactus), one row per freeze assembly, copied from the spreadsheet on 7 December 2026.
+- `tracker/update_shujun_table.py`: writes that file from a CSV export of the spreadsheet.
 - `tracker/tracker_template.html`: the page template.
 - `tracker/test_tracker_page.js`: page checks run with node and jsdom.
-- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `accession_versions.tsv`, one row per assembly version that holds a deposit; `version_conflicts.tsv`, one row per pair of versions of one assembly that both hold a deposit; `rerun_lists.tsv`, one row per reference, tool and assembly whose deposit is missing or not usable; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
+- Build output (`site/`, not committed): `index.html`, the page, one self-contained file; `deposition_status.tsv`, one row per reference, assembly, product and deposit; `version_mismatches.tsv`, one row per reference, assembly and accession other than the reference; `reference_accessions.tsv`, one row per assembly with the accession of every reference; `reference_versions.tsv`, one row per assembly with the freeze-table accession and the most used version; `accession_versions.tsv`, one row per assembly version that holds a deposit; `version_conflicts.tsv`, one row per pair of versions of one assembly that both hold a deposit; `rerun_lists.tsv`, one row per reference, tool and assembly whose deposit is missing or not usable; `snapshot_listing.tsv`, the bucket listing, passed as `--previous` to the next build for the change log.
 
 ## What the page shows
 
@@ -21,20 +26,57 @@ One page that the VGP annotation group can open to see, for each of the 579 asse
 | Overview | Counts per product and status, usable annotations by lineage, a tool-set selector (how many assemblies have all selected products usable), sequence-name style and header versions of the files |
 | Assemblies | The assembly by product grid, with search, lineage and status filters, sorting, optional library and legacy columns, TSV download. A click on a cell opens the evidence: accession, assembly comparison, file link, date |
 | Assembly version mismatches | One row per assembly and non-freeze accession with the sequence-level comparison and the resulting status, with filters by status, tool and product kind; freeze accessions superseded or suppressed at NCBI; deposits that match no freeze assembly |
+| References | The source and date of each reference, the number of assemblies by number of distinct versions across the references, each reference compared with the selected one, the usable deposits per product and reference, and the assemblies where the references name different versions. See "References tab" below |
 | Re-run lists by tool | For one tool, the assemblies to run again or to check, with the accession to run on; TSV and accession-list downloads. See "Re-run lists by tool" below |
 | Deposits and changes | Files added, removed or modified since the previous snapshot; deposits by month |
 | Definitions | The rules below, as shown to readers |
 
-Under the third position of the switch (no reference), the Overview counts deposits by collection, the cells of the Assemblies tab are coloured by collection and shaded by version, and the mismatch tab becomes "Version conflicts". See "View without a reference" below.
+Under the last position of the switch (no reference), the Overview counts deposits by collection, the cells of the Assemblies tab are coloured by collection and shaded by version, and the mismatch tab becomes "Version conflicts". See "View without a reference" below.
 
 ## Reference assembly
 
-Every status is relative to a reference accession. A switch at the top of the page chooses between two:
+Every status is relative to a reference accession. A switch at the top of the page chooses one of five references, in this order. The page opens on the first.
 
-- **Accession in the freeze table.** The `Accession` column of `VGP_freeze1.3_04-20-26.csv`, the 579-row table stored on GenomeArk in `downstream_analyses/repeats/systematic_annotations/RepeatModeler-v2.0.8/`. All its accessions are GenBank (`GCA_`). RM2 2.0.8 was run from this table. The table can change; the builder reads it at each run.
-- **Version used by most tools.** The assembly version on which the largest number of tools deposited a current product. Accessions with the same nuclear sequences (a GenBank accession and its RefSeq twin) count as one version, each tool counts once, a tie goes to the latest release, and a file named by ToLID counts for the version that holds most of its sequence IDs.
+| id | Label on the page | Source of the accession |
+|---|---|---|
+| `publication` | Publication table (default) | Column "Accession # for main haplotype (v2)" of the freeze table prepared for the publication ("Supplementary Table 2", 581 species). Read from `tracker/publication_table.tsv` |
+| `shujun` | Shujun's table | Column `GenBank_ID` of the spreadsheet "VGP TE benchmarking species". Read from `tracker/shujun_table.tsv` |
+| `freeze_table` | Clement's table (freeze 1.3) | Column `Accession` of `VGP_freeze1.3_04-20-26.csv`, the 579-row table stored on GenomeArk in `downstream_analyses/repeats/systematic_annotations/RepeatModeler-v2.0.8/`. Read from GenomeArk at each build. All its accessions are GenBank (`GCA_`). RM2 2.0.8 was run from this table |
+| `most_used` | Version used by most tools | Computed at each build: the assembly version on which the largest number of tools deposited a current product. Each tool counts once, a tie goes to the latest release, and a file named by ToLID counts for the version that holds most of its sequence IDs |
+| `ucsc` | Served by UCSC | Computed at each build from the UCSC assembly lists. See "Served by UCSC" below |
 
-The rows of the page are the assemblies of the freeze table in both cases.
+Accessions with the same nuclear sequence records are one version, for every reference and every comparison. A GenBank accession and a RefSeq accession of one version can both be used.
+
+`tracker/tracker_references.tsv` defines the references. The builder reads it, writes the tables from it and passes the list to the page. A new reference that comes from a spreadsheet is one row in that file and one committed table with an `assembly_id` column and an accession column. The file also lists accessions that are shown beside the references without being a position of the switch (`role` = `shown`): the `CACTUS_577_Acc` column of Shujun's table is one.
+
+For one assembly, the builder computes the status of every deposit once per distinct reference accession. References that give the same accession share the result.
+
+### Rows
+
+The rows are the 579 assemblies of the freeze table, followed by the species that only the publication table has. On 7 December 2026 there are two: fXipGla1 (swordfish, `GCA_016859285.1`) and fPlaTei1 (tiera batfish, `GCA_061099485.1`). Neither has a deposit.
+
+- The two species form a block below the 579, under the heading "In the publication table only (not in the 579-species freeze)". Sorting and filtering act inside each block.
+- Every count, percentage and summary of the page is made on the 579. Where the two species matter, the page states them beside the count as "+ 2 publication-only".
+- The re-run lists show them in a section of their own.
+- Every table has a column `species_set` with `freeze_579` or `publication_only`, and the two species come last (last within each reference in the tables that have a `reference` column).
+- When a reference has no accession for an assembly, the builder computes no status for it. The row reads "not in this reference" (for UCSC and the most used version, "no reference"), the tables carry the status `no_reference`, and the assembly is left out of the re-run lists of that reference. Shujun's table and Clement's table do not hold the two species, and they have no most used version because they have no deposit.
+
+### Served by UCSC
+
+Claude Science proposed the rule and the maintainer accepted it on 7 December 2026. The builder fetches two lists at each build and keeps a copy in the cache:
+
+- `https://hgdownload.soe.ucsc.edu/hubs/UCSC_GI.assemblyHubList.txt`, every GenArk assembly hub. The file is latin-1. A clade that ends with `(L)` marks a legacy hub, which UCSC describes as outdated and superseded. Legacy hubs still load.
+- `https://api.genome.ucsc.edu/list/ucscGenomes`, the native databases. A database matches an assembly only when one of its accessions is in the `sourceName` of the database.
+
+For each assembly:
+
+1. The candidates are the GenArk accessions found in the NCBI revision histories (every GenBank version and its paired RefSeq accession) of the accessions of the other four references.
+2. The builder groups the candidates into versions with the same comparison as everywhere else: accessions with the same nuclear sequence records are one version.
+3. It chooses one version in this order: a live hub before a legacy one, then the latest GenBank release date, then a version with a RefSeq accession, then a version in the revision history of the publication accession.
+4. The reference accession is the RefSeq accession of that version if UCSC serves it as a live hub, and the GenBank accession otherwise. The record keeps every accession of the version that UCSC serves.
+5. If no candidate is in GenArk, the builder takes a native database that matches. If there is none, the assembly has no UCSC reference.
+
+If a list cannot be fetched, the builder uses the copy in the cache, and the page shows the date written in the GenArk list. Without a copy the build stops.
 
 ## View without a reference
 
@@ -87,9 +129,92 @@ The comparison reads the NCBI sequence records of both assemblies. A record with
 
 Two further checks read the files themselves. For accession-named annotation files, the first and last 64 kb are read and the sequence IDs are looked up in the freeze assembly and its twin (a spot check). ToLID-named files (NGSEP) are read in full, because the name carries no assembly version.
 
+## Tables copied from spreadsheets
+
+The scheduled build cannot read Google Sheets, so two references come from committed copies. Each copy starts with two comment lines that give the source and the day of the export; the page shows that day.
+
+`tracker/update_publication_table.py export.csv [date]` writes `tracker/publication_table.tsv` from a CSV export of the spreadsheet tab. It pairs each row with an assembly of the freeze table by accession number (the v2 column, then the earlier accession column), then by scientific name. It does not pair by assembly ID, because the two tables spell 36 of them differently (for example `mEptNil1.1` and `mEptNil1`). The script stops if a freeze assembly pairs with no row. A row that pairs with no freeze assembly keeps its own assembly ID and gets `publication_only` in `species_set`.
+
+`tracker/update_shujun_table.py export.csv [date]` writes `tracker/shujun_table.tsv`. It keeps the rows that have a `GenBank_ID` and pairs each with a freeze assembly: by accession (one of its three accessions is in the revision history of the freeze-table accession, or is the publication accession), then by NCBI taxon ID, then by the species name that NCBI gives the accession. On 7 December 2026, 574 rows paired by accession, 3 by taxon ID and 2 by species name (mEleMax1, fSalAlp3). Two rows paired with no freeze assembly (a dog and a wolf that the sheet marks as removed), and two rows have no `GenBank_ID` (mouse GRCm39, human GRCh38). The file keeps `genbank_id`, `refseq_id`, `cactus_577_acc`, how the row was paired, and the note of the sheet.
+
+- The reference accession of Shujun's table is `genbank_id`. The page shows `refseq_id` beside it. The tracker decides whether the two are one version with its own comparison and does not read the `Similarity` column of the sheet.
+- `cactus_577_acc` is not a reference. The detail panel and the References tab show it with its status against the selected reference. It is empty for 6 assemblies.
+
+A deposit counts as another version of a reference accession when its accession is in the NCBI revision history of that reference accession, and as another assembly otherwise. Version 7 applies this rule to every reference. Before, the freeze-table and most-used references used the revision history of the freeze-table accession. This changes the `relation` column in 14 rows of `deposition_status.tsv` and 5 rows of `version_mismatches.tsv` under `most_used` (bPatFas1, fDanRer6, fSalAlp3, kPetMar2, rAnnSte1), from `other_version` to `other_assembly`. No status changes, and the rows under `freeze_table` are the same as before.
+
+## References tab
+
+The tab has five parts.
+
+- The references, with their source, the date of the copy or list, and the number of assemblies that have an accession.
+- The number of assemblies by number of distinct versions across the five references.
+- Each reference, and the Cactus accession, compared with the selected reference: same accession, equivalent, near equivalent, partial, not comparable. The statuses are those of "Definition of usable", applied to the two accessions.
+- The number of assemblies with a usable deposit, per product and per reference.
+- The assemblies where the references do not all name the same version, with the accession of each reference and a version label (`v1`, `v2`; equal labels mean one version). The list can be filtered by lineage and by reference.
+
+`reference_accessions.tsv` holds the same data, one row per assembly: for each reference its accession, its GenBank/RefSeq twin at NCBI, whether the twin is the same version, and its version label; the number of distinct versions; each reference compared with each other one (`<a>_compared_with_<b>` is the status of the accession of `a` against the accession of `b`); the RefSeq accession that Shujun's table gives; the UCSC state (`live`, `legacy`, `native`, `none`), the accessions of the chosen version that UCSC serves, and the number of live versions on UCSC; the Cactus accession and its status against each reference.
+
+`reference_versions.tsv` keeps its twelve columns in place. After them come `species_set`, then for the publication table, Shujun's table and UCSC the accession, its status against the freeze-table accession and the number of usable annotations, then the number of distinct versions.
+
+### Snapshot, five references (7 December 2026)
+
+GenomeArk snapshot of 2026-12-07T21:06:03Z, GenArk list dated 6 December 2026. All figures are for the 579 freeze assemblies.
+
+Each reference against the publication table:
+
+| Reference | same accession | equivalent | near equivalent | partial | not comparable |
+|---|---|---|---|---|---|
+| Shujun's table | 500 | 5 | 10 | 15 | 49 |
+| Clement's table | 534 | 2 | 8 | 10 | 25 |
+| Most used version | 495 | 2 | 13 | 18 | 51 |
+| Served by UCSC | 181 | 394 | 0 | 1 | 3 |
+
+Assemblies with a usable deposit:
+
+| Product | Publication | Shujun | Clement | Most used | UCSC |
+|---|---|---|---|---|---|
+| RM2 2.0.8 .out | 445 | 459 | 482 | 455 | 446 |
+| EDTA gff3 | 480 | 541 | 513 | 534 | 481 |
+| Pantera .out | 434 | 491 | 468 | 499 | 437 |
+| FasTAN bed | 437 | 495 | 472 | 503 | 440 |
+| NGSEP gff | 282 | 301 | 290 | 301 | 283 |
+| FastLTR .out | 16 | 17 | 17 | 18 | 16 |
+| RM2 + EDTA + Pantera | 360 | 391 | 391 | 391 | 361 |
+| ... + FasTAN + NGSEP | 198 | 213 | 213 | 213 | 199 |
+
+- The five references name one version for 495 assemblies, two for 80 and three for 4 (mMyoMys1, bLarFus1, bLarMic1, fDanRer6).
+- UCSC serves 578 of the 579 as a live GenArk hub and human as the native database `hs1`. The reference accession is a RefSeq accession for 396. 81 assemblies have more than one live version on UCSC.
+- The UCSC reference is the publication accession or an equivalent one for 575 assemblies. The four others are bAquChr1 (the RefSeq twin shares 90.4% of the nuclear bp of the GenBank accession), bPatFas1 (UCSC serves both haplotypes and the builder takes the one released last), mSunEtr1 and mDasMac1 (the publication accession is not on UCSC).
+- These figures are the ones Claude Science computed from the snapshot of 2 December, except the UCSC accession of two assemblies (mMyoDau2, bAcaChl1). The GenArk list read here is four days newer; we did not compare the two lists.
+- Both publication-only species are live on UCSC: fXipGla1 as `GCF_016859285.1`, the twin of its publication accession with the same nuclear records, and fPlaTei1 as `GCA_061099485.1`.
+
+### Snapshot, publication table (4 December 2026)
+
+- 534 of the 579 freeze assemblies have the same accession in both tables. 23 have the same accession number with a newer version, and 22 have another accession. Of these 22, 17 are `GCA_9900…` assemblies named `…ont.hap1.1` and released on 26 October 2026 (16 birds and sRajBra1).
+- Two species are in the publication table only: fXipGla1 (`GCA_016859285.1`) and fPlaTei1 (`GCA_061099485.1`). No tool has a deposit for either. Since version 7 they are rows of the page (see "Rows").
+- All 581 publication accessions are current at NCBI and are the latest GenBank version of their revision history.
+
+Usable genome annotations (of 579 assemblies):
+
+| | Freeze table | Publication table |
+|---|---|---|
+| RM2 2.0.8 .out | 482 | 445 |
+| EDTA gff3 | 513 | 480 |
+| Pantera .out | 468 | 434 |
+| FasTAN bed | 472 | 437 |
+| NGSEP gff | 290 | 282 |
+| FastLTR .out | 17 | 16 |
+| RM2 + EDTA + Pantera | 391 | 360 |
+| ... + FasTAN + NGSEP | 213 | 198 |
+
+- The 534 assemblies with the same accession have the same statuses under both references.
+- Among the 45 others, no product is usable with the publication table that is not usable with the freeze table.
+- For the 22 assemblies with another accession, the freeze-table assembly shares no nuclear sequence record with the publication assembly. Their only usable deposits are the EDTA gff3 files of bAgePho2 and fMelZug1, which are on the publication accession.
+- The 23 newer versions, compared with the freeze-table version of the same accession: 2 hold every nuclear sequence record of the newer version (mSacBil1, bAcaChl1), 8 are near equivalent, 10 are partial and 3 share no record (mEptNil1, mDasMac1, rSteOdo2). The comparison is by sequence accession and version, not by sequence content.
+
 ## Re-run lists by tool
 
-The "Re-run lists by tool" tab gives, for one tool, the assemblies on which the tool has to be run again and the accession to run it on. That target is the reference accession chosen with the switch, so the list changes with the reference. Without a reference the tab shows no list.
+The "Re-run lists by tool" tab gives, for one tool, the assemblies on which the tool has to be run again and the accession to run it on. That target is the reference accession chosen with the switch, so the list changes with the reference. Without a reference the tab shows no list, and an assembly that has no accession in the chosen reference is left out.
 
 The list uses the genome annotation of the tool where one is deposited for the assembly, and its library otherwise. Legacy runs are left out. The status of that deposit gives the action:
 
@@ -102,7 +227,7 @@ The list uses the genome annotation of the tool where one is deposited for the a
 
 The tab has a summary table with one row per tool (usable, re-run, check coverage, no deposit), a tool selector, an action filter, a search box and two downloads: the list as TSV, and the target accessions as plain text.
 
-`rerun_lists.tsv` holds the same rows for every tool and both references. Assemblies whose action is "none" are not written. Its columns are `reference`, `tool`, `tool_label`, `assembly_id`, `lineage`, `scientific_name`, `english_name`, `genome_size_bp`, `target_accession`, `ran_on`, `status`, `action`, `judged_product`, `deposited_products`, `note` and `url`.
+`rerun_lists.tsv` holds the same rows for every tool and each of the five references. Assemblies whose action is "none" are not written. Its columns are `reference`, `tool`, `tool_label`, `assembly_id`, `lineage`, `scientific_name`, `english_name`, `genome_size_bp`, `target_accession`, `ran_on`, `status`, `action`, `judged_product`, `deposited_products`, `note`, `url` and `species_set`.
 
 The rule is written twice: in `tool_state()` in `build_tracker.py` and in `toolState()` in `tracker_template.html`. One page check compares the two for every tool, filter and reference, so a change to one needs the same change in the other.
 
@@ -164,13 +289,15 @@ The page is the same file in all three cases. Outside the bucket it shows the sn
 
 ## Refresh
 
-`python build_tracker.py --out out --cache cache --previous <last>/snapshot_listing.tsv` writes `index.html`, the two TSV tables, `tracker_data.json` and a new `snapshot_listing.tsv`. With a warm cache the build takes 10 to 60 s here. A first build takes about 20 minutes, most of it NCBI requests (rate limited to 4 per second) and the full read of the 440 NGSEP gff files (4.4 GB). Assembly records are refreshed weekly; sequence records and file checks are reused until the accession or the file changes.
+`python build_tracker.py --out out --cache cache --previous <last>/snapshot_listing.tsv` writes `index.html`, the TSV tables, `tracker_data.json` and a new `snapshot_listing.tsv`. With a warm cache the build takes 10 to 60 s here. A first build takes about 20 minutes, most of it NCBI requests (rate limited to 4 per second) and the full read of the 440 NGSEP gff files (4.4 GB). Assembly records are refreshed weekly; sequence records and file checks are reused until the accession or the file changes.
 
 A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Limits
 
-- The page was checked with jsdom (31 checks, including agreement of the page counts with the TSV tables under both references and in the view without a reference, agreement of the re-run lists with `rerun_lists.tsv`, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried. The re-run tab was viewed at desktop width only.
+- The page was checked with jsdom (41 checks, including agreement of the page counts with the TSV tables under the five references and in the view without a reference, agreement of the References tab with `reference_accessions.tsv`, agreement of the re-run lists with `rerun_lists.tsv`, the separate block of the publication-only species, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried. The re-run tab, the References tab and the publication-only block were viewed at desktop width only.
+- The page file grew from 6.1 MB to 9.4 MB with five references, because the builder stores the status of every deposit once per distinct reference accession.
+- The UCSC reference depends on which accessions the other four references give, since the candidates come from their revision histories.
 - The view without a reference still depends on the freeze table to decide which accessions belong to one assembly.
 - A deposit is detected by file name. An empty or truncated file counts as deposited.
 - The content check of accession-named files reads 128 kb per file; it cannot show that every sequence in a file belongs to the stated assembly.
@@ -180,6 +307,7 @@ A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Open points
 
-1. Which reference becomes the working definition of the freeze. For the 44 assemblies where the two differ, the tools are split between versions: a complete set needs RM2 2.0.8 on the most used version, or the other tools on the table version.
+1. Which reference becomes the working definition of the freeze. For the 44 assemblies where the freeze table and the most used version differ, the tools are split between versions: a complete set needs RM2 2.0.8 on the most used version, or the other tools on the table version.
 2. NGSEP incomplete files: whether a tolerance should apply (for example usable when at least 99% of chromosome bp is covered), or whether the NGSEP depositors can confirm that every sequence was run.
 3. The 23 superseded freeze accessions: move the freeze list to the newer versions, or re-run the tools on the freeze versions.
+4. How the two tables copied from spreadsheets are refreshed. Someone has to export each sheet and run its update script; the scheduled build does not see a change of the sheet.

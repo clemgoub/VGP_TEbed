@@ -1,0 +1,584 @@
+# source: Supplementary Table 2 of the VGP Phase I freeze spreadsheet, column "Accession # for main haplotype (v2)"
+# exported: 2026-12-07
+assembly_id	species_set	freeze_table_accession	publication_assembly_id	accession	lineage	scientific_name	english_name	taxid
+mEleMax1	freeze_579	GCA_051911825.1	mEleMax1	GCA_051911825.1	Mammals	Elephas maximus indicus	Asian elephant	9783
+mLoxAfr1	freeze_579	GCA_030014295.1	mLoxAfr1	GCA_030014295.1	Mammals	Loxodonta africana	African elephant	9785
+mHetBru1	freeze_579	GCA_028571685.1	mHetBru1	GCA_028571685.1	Mammals	Heterohyrax brucei	yellow-spotted rock hyrax	77598
+mDugDug1	freeze_579	GCA_030035585.1	mDugDug1	GCA_030035585.1	Mammals	Dugong dugon	dugong	29137
+mTriInu1	freeze_579	GCA_046562895.1	mTriInu1	GCA_046562895.1	Mammals	Trichechus inunguis	Amazon manatee	9777
+mRhyPet1	freeze_579	GCA_043290085.1	mRhyPet1	GCA_043290085.1	Mammals	Rhynchocyon petersi	black and rufous elephant shrew	320637
+mTamTet1	freeze_579	GCA_023851605.1	mTamTet1	GCA_023851605.1	Mammals	Tamandua tetradactyla	Southern tamandua	48850
+mChoDid1	freeze_579	GCA_015220235.1	mChoDid1	GCA_015220235.1	Mammals	Choloepus didactylus	Linnaeus's two-toed sloth	27675
+mDasNov1	freeze_579	GCA_030445035.2	mDasNov1	GCA_030445035.2	Mammals	Dasypus novemcinctus	nine-banded armadillo	9361
+T2T-CHM13v2.0	freeze_579	GCA_009914755.4	T2T-CHM13v2.0	GCA_009914755.4	Mammals	Homo sapiens	human	9606
+mPanTro3	freeze_579	GCA_028858775.3	mPanTro3	GCA_028858775.3	Mammals	Pan troglodytes	chimpanzee	9598
+mPanPan1	freeze_579	GCA_029289425.3	mPanPan1	GCA_029289425.3	Mammals	Pan paniscus	bonobo	9597
+mGorGor1	freeze_579	GCA_029281585.3	mGorGor1	GCA_029281585.3	Mammals	Gorilla gorilla	gorilla	9595
+mPonAbe1	freeze_579	GCA_028885655.3	mPonAbe1	GCA_028885655.3	Mammals	Pongo abelii	Sumatran orangutan	9601
+mPonPyg2	freeze_579	GCA_028885625.3	mPonPyg2	GCA_028885625.3	Mammals	Pongo pygmaeus	Bornean orangutan	9600
+mSymSyn1	freeze_579	GCA_028878055.3	mSymSyn1	GCA_028878055.3	Mammals	Symphalangus syndactylus	siamang gibbon	9590
+T2T-MFA8v1.0	freeze_579	GCA_037993035.2	mMacFas1	GCA_037993035.2	Mammals	Macaca fascicularis	crab-eating macaque	9541
+mMacNem1	freeze_579	GCA_043159975.1	mMacNem1	GCA_043159975.1	Mammals	Macaca nemestrina	pig-tailed macaque	9545
+mCalJac2	freeze_579	GCA_049354715.1	mCalJac2	GCA_049354715.1	Mammals	Callithrix jacchus	common marmoset	9483
+mSaiBol1	freeze_579	GCA_048565385.1	mSaiBol1	GCA_048565385.1	Mammals	Saimiri boliviensis	Bolivian squirrel monkey	27679
+mNycCou1	freeze_579	GCA_027406575.1	mNycCou1	GCA_027406575.1	Mammals	Nycticebus coucang	sunda slow loris	9470
+mLemCat1	freeze_579	GCA_020740605.1	mLemCat1	GCA_020740605.1	Mammals	Lemur catta	ring-tailed lemur	9447
+mCynVol1	freeze_579	GCA_027409185.1	mCynVol1	GCA_027409185.1	Mammals	Cynocephalus volans	Philippine flying lemur	110931
+mEreDor1	freeze_579	GCA_028451465.1	mEreDor1	GCA_028451465.1	Mammals	Erethizon dorsatum	North American porcupine	34844
+mCteGun2	freeze_579	GCA_048771875.1	mCteGun2	GCA_048771875.1	Mammals	Ctenodactylus gundi	common gundi	10166
+mMusAve1	freeze_579	GCA_963383645.1	mMusAve1	GCA_963383645.1	Mammals	Muscardinus avellanarius	common dormouse	39082
+mSciVul1.2	freeze_579	GCA_902686455.2	mSciVul1	GCA_902686455.2	Mammals	Sciurus vulgaris	Eurasian red squirrel	55149
+mSciCar1	freeze_579	GCA_902686445.2	mSciCar1	GCA_902686445.2	Mammals	Sciurus carolinensis	grey squirrel	30640
+mUroPar1	freeze_579	GCA_045843805.1	mUroPar1	GCA_045843805.1	Mammals	Urocitellus parryii	Arctic ground squirrel	9999
+mSpeCit3	freeze_579	GCA_964194105.1	mSpeCit3	GCA_964194105.1	Mammals	Spermophilus citellus	European ground squirrel	9997
+mCalLat2	freeze_579	GCA_048772815.1	mCalLat2	GCA_048772815.1	Mammals	Callospermophilus lateralis	golden-mantled ground squirrel	76772
+mMarFla1	freeze_579	GCA_047511675.1	mMarFla1	GCA_047511675.1	Mammals	Marmota flaviventris	yellow bellied marmot	93162
+mAcoRus1	freeze_579	GCA_903995435.1	mAcoRus1	GCA_903995435.1	Mammals	Acomys russatus	golden spiny mouse	60746
+mApoSyl1	freeze_579	GCA_947179515.1	mApoSyl1	GCA_947179515.1	Mammals	Apodemus sylvaticus	European woodmouse	10129
+mArvNil1	freeze_579	GCA_011762505.3	mArvNil1	GCA_011762505.3	Mammals	Arvicanthis niloticus	Nile rat	61156
+mRatNor1	freeze_579	GCA_015227675.2	mRatNor1	GCA_015227675.2	Mammals	Rattus norvegicus	Norway rat	10116
+mMicMin1	freeze_579	GCA_963924665.1	mMicMin1	GCA_963924665.1	Mammals	Micromys minutus	European harvest mouse	13151
+mMusMuc1.1	freeze_579	GCA_949316315.1	mMusMuc2	GCA_056825265.1	Mammals	Mus musculus	house mouse	10090
+mAcoMin1	freeze_579	GCA_964271855.5	mAcoMin1	GCA_964271855.5	Mammals	Acomys minous	Crete spiny mouse	83528
+mMicPen1	freeze_579	GCA_037038515.1	mMicPen1	GCA_037038515.1	Mammals	Microtus pennsylvanicus	Eastern meadow vole	10058
+mOncTor1	freeze_579	GCA_903995425.1	mOncTor1	GCA_903995425.1	Mammals	Onychomys torridus	Southern grasshopper mouse	38674
+mArvAmp1	freeze_579	GCA_903992535.2	mArvAmp1	GCA_903992535.2	Mammals	Arvicola amphibius	European water vole	1047088
+mChiNiv1	freeze_579	GCA_950005125.1	mChiNiv1	GCA_950005125.1	Mammals	Chionomys nivalis	European snow vole	269649
+mPerMan1	freeze_579	GCA_026229955.2	mPerMan1	GCA_026229955.2	Mammals	Peromyscus maniculatus sonoriensis	deer mouse	372063
+mJacJac1	freeze_579	GCA_020740685.1	mJacJac1	GCA_020740685.1	Mammals	Jaculus jaculus	Lesser Egyptian jerboa	51337
+mThoBot2	freeze_579	GCA_031878675.1	mThoBot2	GCA_031878675.1	Mammals	Thomomys bottae	Botta's pocket gopher	10013
+mCasCan1	freeze_579	GCA_047511655.2	mCasCan1	GCA_047511655.2	Mammals	Castor canadensis	North American beaver	51338
+mOryCun1	freeze_579	GCA_964237555.1	mOryCun1	GCA_964237555.1	Mammals	Oryctolagus cuniculus	European rabbit	9986
+mOchPri1	freeze_579	GCA_030435755.1	mOchPri1	GCA_030435755.1	Mammals	Ochotona princeps	American pika	9978
+mTupTan1	freeze_579	GCA_026018925.2	mTupTan1	GCA_026018925.2	Mammals	Tupaia tana	large treeshrew	70687
+mPhoSin1	freeze_579	GCA_008692025.1	mPhoSin1	GCA_008692025.1	Mammals	Phocoena sinus	vaquita	42100
+mPhoPho1	freeze_579	GCA_963924675.1	mPhoPho1	GCA_963924675.1	Mammals	Phocoena phocoena	harbor porpoise	9742
+mTurTru1	freeze_579	GCA_011762595.2	mTurTru1	GCA_011762595.2	Mammals	Tursiops truncatus	bottlenose dolphin	9739
+mPseCra1	freeze_579	GCA_039906515.1	mPseCra1	GCA_039906515.1	Mammals	Pseudorca crassidens	false killer whale	82174
+mLagAcu1	freeze_579	GCA_964270905.1	mLagAcu1	GCA_964270905.1	Mammals	Lagenorhynchus acutus	Atlantic white-sided dolphin	3371109
+mOrcOrc1	freeze_579	GCA_937001465.1	mOrcOrc1	GCA_937001465.1	Mammals	Orcinus orca	killer whale	9733
+mLagAlb1	freeze_579	GCA_949774975.1	mLagAlb1	GCA_949774975.1	Mammals	Lagenorhynchus albirostris	white-beaked dolphin	27610
+mGloMel1	freeze_579	GCA_963455315.2	mGloMel1	GCA_963455315.2	Mammals	Globicephala melas	long-finned pilot whale	9731
+mGraGri1	freeze_579	GCA_964374135.1	mGraGri1	GCA_964374135.1	Mammals	Grampus griseus	Risso's dolphin	83653
+mIniGeo1	freeze_579	GCA_036417435.1	mIniGeo1	GCA_036417435.1	Mammals	Inia geoffrensis	Amazon river dolphin	9725
+mDelDel1.1	freeze_579	GCA_949987515.2	mDelDel1	GCA_949987515.2	Mammals	Delphinus delphis	saddleback dolphin	9728
+mBalMus1	freeze_579	GCA_009873245.3	mBalMus1	GCA_009873245.3	Mammals	Balaenoptera musculus	blue whale	9771
+mSteCoe1.1	freeze_579	GCA_951394435.1	mSteCoe1	GCA_951394435.1	Mammals	Stenella coeruleoalba	striped dolphin	9737
+mEscRob2	freeze_579	GCA_028021215.1	mEscRob2	GCA_028021215.1	Mammals	Eschrichtius robustus	gray whale	9764
+mBalRic1	freeze_579	GCA_028023285.1	mBalRic1	GCA_028023285.1	Mammals	Balaenoptera ricei	Rice's whale	2746895
+mBalAcu1.1	freeze_579	GCA_949987535.1	mBalAcu1	GCA_949987535.1	Mammals	Balaenoptera acutorostrata	common minke whale	9767
+mMegNov1	freeze_579	GCA_041834305.1	mMegNov1	GCA_041834305.1	Mammals	Megaptera novaeangliae	humpback whale	9773
+mBalPhy1	freeze_579	GCA_965194825.1	mBalPhy2	GCA_965194825.1	Mammals	Balaenoptera physalus	finback whale	9770
+mBalBor1	freeze_579	GCA_965194805.1	mBalBor1	GCA_965194805.1	Mammals	Balaenoptera borealis	sei whale	9768
+mMesDen1	freeze_579	GCA_025265405.1	mMesDen1	GCA_025265405.1	Mammals	Mesoplodon densirostris	Blainville's beaked whale	48708
+mMesBid2	freeze_579	GCA_964165515.1	mMesBid2	GCA_964165515.1	Mammals	Mesoplodon bidens	Sowerby's beaked whale	48745
+mMesMir1	freeze_579	GCA_964341445.1	mMesMir1	GCA_964341445.2	Mammals	Mesoplodon mirus	True's beaked whale	52113
+mHypAmp2.1	freeze_579	GCA_949752795.1	mHypAmp2	GCA_949752795.1	Mammals	Hyperoodon ampullatus	North Atlantic bottlenose whale	48744
+mKogBre1	freeze_579	GCA_026419965.1	mKogBre1	GCA_026419965.1	Mammals	Kogia breviceps	pygmy sperm whale	27615
+mEubGla1	freeze_579	GCA_028564815.2	mEubGla1	GCA_028564815.2	Mammals	Eubalaena glacialis	North Atlantic right whale	27606
+mMonMon1	freeze_579	GCA_005190385.4	mMonMon1	GCA_005190385.4	Mammals	Monodon monoceros	narwhal	40151
+mHipAmp2	freeze_579	GCA_030028045.1	mHipAmp2	GCA_030028045.1	Mammals	Hippopotamus amphibius kiboko	East African hippopotamus	575201
+mOviCan1	freeze_579	GCA_042477335.2	mOviCan1	GCA_042477335.2	Mammals	Ovis canadensis	bighorn sheep	37174
+mOviAri1	freeze_579	GCA_040805955.1	mOviAri1	GCA_040805955.1	Mammals	Ovis aries	domestic sheep	9940
+UOA_Brahman_1	freeze_579	GCA_003369695.2	UOA_Brahman_1	GCA_003369695.2	Mammals	Bos taurus	Brahman cow	9913
+mCapHir4	freeze_579	GCA_041735815.1	mCapHir4	GCA_041735815.1	Mammals	Capra hircus	goat	9925
+mCerEla1	freeze_579	GCA_910594005.2	mCerEla1	GCA_910594005.2	Mammals	Cervus elaphus	red deer	9860
+mMunRee1	freeze_579	GCA_963930625.2	mMunRee1	GCA_963930625.2	Mammals	Muntiacus reevesi	Reeves' muntjac	9886
+mDamDam1	freeze_579	GCA_048126745.1	mDamDam1	GCA_048126745.1	Mammals	Dama dama	fallow deer	30532
+mSusScr2	freeze_579	GCA_048338725.1	mSusScr2	GCA_048338725.1	Mammals	Sus scrofa	pig	9823
+mCamDro1	freeze_579	GCA_036321535.1	mCamDro1	GCA_036321535.1	Mammals	Camelus dromedarius	Dromedary camel	9838
+mEquCab1	freeze_579	GCA_036426135.1	mEquCab1	GCA_036426135.1	Mammals	Equus caballus	Arabian horse	9796
+mDicBic1	freeze_579	GCA_020826845.1	mDicBic1	GCA_020826845.1	Mammals	Diceros bicornis minor	Southern black rhinoceros	77932
+mTapInd1	freeze_579	GCA_031878705.1	mTapInd1	GCA_031878705.1	Mammals	Tapirus indicus	Malayan tapir	9802
+mPhyDis1	freeze_579	GCA_004126475.3	mPhyDis1	GCA_004126475.3	Mammals	Phyllostomus discolor	pale spear-nosed bat	89673
+mArtLit1	freeze_579	GCA_038363095.4	mArtLit1	GCA_038363095.4	Mammals	Artibeus lituratus	great fruit-eating bat	27634
+mArtInt1	freeze_579	GCA_038363145.1	mArtInt1	GCA_038363145.1	Mammals	Artibeus intermedius	intermediate fruit-eating bat	51014
+mGloMut1	freeze_579	GCA_039655065.1	mGloMut1	GCA_039655065.1	Mammals	Glossophaga mutica	Merriam's long-tongued bat	2994998
+mDesRot1	freeze_579	GCA_022682495.2	mDesRot1	GCA_022682495.2	Mammals	Desmodus rotundus	common vampire bat	9430
+mMolAlv2	freeze_579	GCA_037157525.1	mMolAlv2	GCA_037157525.1	Mammals	Molossus alvarezi	Alvarez's mastiff bat	1552295
+mMolMol1	freeze_579	GCA_014108415.2	mMolMol1	GCA_014108415.2	Mammals	Molossus molossus	Pallas's mastiff bat	27622
+mMolNig1	freeze_579	GCA_039880945.1	mMolNig1	GCA_039880945.1	Mammals	Molossus nigricans	Ebon mastiff bat	2997257
+mTadBra1	freeze_579	GCA_030848825.1	mTadBra1	GCA_030848825.1	Mammals	Tadarida brasiliensis	Brazilian free-tailed bat	9438
+mMopCon1	freeze_579	GCA_043748645.1	mMopCon1	GCA_043748645.2	Mammals	Mops condylurus	Angolan free-tailed bat	258863
+mMyoMyo1	freeze_579	GCA_014108235.2	mMyoMyo1	GCA_014108235.2	Mammals	Myotis myotis	greater mouse-eared bat	51298
+mMyoDau2	freeze_579	GCA_963259705.2	mMyoDau2	GCA_963259705.2	Mammals	Myotis daubentonii	Daubenton's bat	98922
+mMyoMys1	freeze_579	GCA_964094495.3	mMyoMys1	GCA_964094495.4	Mammals	Myotis mystacinus	whiskered bat	109479
+mMyoNat1	freeze_579	GCA_964212035.2	mMyoNat1	GCA_964212035.2	Mammals	Myotis nattereri	Natterer's bat	109481
+mMyoEma1	freeze_579	GCA_965115925.2	mMyoEma1	GCA_965115925.2	Mammals	Myotis emarginatus	Geoffroy's bat	109480
+mPipKuh1	freeze_579	GCA_014108245.2	mPipKuh1	GCA_014108245.2	Mammals	Pipistrellus kuhlii	Kuhl's pipistrelle	59472
+mPipPip1	freeze_579	GCA_903992545.1	mPipPip1	GCA_903992545.1	Mammals	Pipistrellus pipistrellus	common pipistrelle	59474
+mPipPyg2.1	freeze_579	GCA_949987585.2	mPipPyg2.1	GCA_949987585.2	Mammals	Pipistrellus pygmaeus	soprano pipistrelle	246814
+mPipNat1	freeze_579	GCA_964656225.2	mPipNat1	GCA_964656225.2	Mammals	Pipistrellus nathusii	Nathusius's pipistrelle	59473
+mPipHan1	freeze_579	GCA_964339955.5	mPipHan1	GCA_964339955.5	Mammals	Pipistrellus hanaki	Hanaki's dwarf bat	412090
+mEptNil1.1	freeze_579	GCA_951640355.1	mEptNil1	GCA_951640355.2	Mammals	Eptesicus nilssonii	northern bat	3371016
+mEptFus1	freeze_579	GCA_027574615.1	mEptFus1	GCA_027574615.1	Mammals	Eptesicus fuscus	big brown bat	29078
+mPleAur1	freeze_579	GCA_963455305.1	mPleAur1	GCA_963455305.1	Mammals	Plecotus auritus	brown big-eared bat	61862
+mRhyNas2	freeze_579	GCA_037038545.1	mRhyNas2	GCA_037038545.1	Mammals	Rhynchonycteris naso	proboscis bat	249017
+mAntPal1	freeze_579	GCA_027563665.1	mAntPal1	GCA_027563665.2	Mammals	Antrozous pallidus	pallid bat	9440
+mCorTow1	freeze_579	GCA_026230055.2	mCorTow1	GCA_026230055.2	Mammals	Corynorhinus townsendii	Townsend's big-eared bat	124745
+mVesMur1	freeze_579	GCA_963924515.2	mVesMur1	GCA_963924515.2	Mammals	Vespertilio murinus	particolored bat	59485
+mNycLei1	freeze_579	GCA_964264875.2	mNycLei1	GCA_964264875.2	Mammals	Nyctalus leisleri	lesser noctule	59465
+mMinSch1	freeze_579	GCA_964146895.2	mMinSch1	GCA_964146895.2	Mammals	Miniopterus schreibersii	Schreibers' long-fingered bat	9433
+mSacLep1	freeze_579	GCA_036850995.1	mSacLep1	GCA_036850995.1	Mammals	Saccopteryx leptura	lesser sac-winged bat	249018
+mSacBil1	freeze_579	GCA_036850765.1	mSacBil1	GCA_036850765.2	Mammals	Saccopteryx bilineata	greater sac-winged bat	59482
+mRhiFer1	freeze_579	GCA_004115265.3	mRhiFer1	GCA_004115265.3	Mammals	Rhinolophus ferrumequinum	greater horseshoe bat	59479
+mRhiHip2	freeze_579	GCA_964194185.1	mRhiHip2	GCA_964194185.1	Mammals	Rhinolophus hipposideros	lesser horseshoe bat	77218
+mRhiTri1	freeze_579	GCA_043728145.1	mRhiTri1	GCA_043728145.1	Mammals	Rhinolophus trifoliatus	trefoil horseshoe bat	430492
+mRhiYon1	freeze_579	GCA_043880425.1	mRhiYon1	GCA_043880425.1	Mammals	Rhinolophus yonghoiseni	Yong hoi sen's woolly horseshoe bat	2952509
+mRhiAff1	freeze_579	GCA_043728065.1	mRhiAff1	GCA_043728065.1	Mammals	Rhinolophus affinis	intermediate horseshoe bat	59477
+mRhiPer1	freeze_579	GCA_043748575.1	mRhiPer1	GCA_043748575.1	Mammals	Rhinolophus perniger lanosus	Northern woolly horseshoe bat	3030661
+mRouAeg1	freeze_579	GCA_014176215.2	mRouAeg1	GCA_014176215.2	Mammals	Rousettus aegyptiacus	Egyptian fruit bat	9407
+mHipLar1	freeze_579	GCA_031876335.1	mHipLar1	GCA_031876335.1	Mammals	Hipposideros larvatus	intermediate roundleaf bat	175524
+mDorCyc1	freeze_579	GCA_043880285.1	mDorCyc1	GCA_043880285.1	Mammals	Doryrhina cyclops	Cyclops roundleaf bat	249021
+mAseSto1	freeze_579	GCA_043727835.1	mAseSto1	GCA_043727835.1	Mammals	Aselliscus stoliczkanus	Stoliczka's trident bat	188568
+mRhiMic1	freeze_579	GCA_043880545.1	mRhiMic1	GCA_043880545.1	Mammals	Rhinopoma microphyllum	Greater mouse-tailed bat	173903
+mMegSpa1	freeze_579	GCA_043880595.1	mMegSpa1	GCA_043880595.1	Mammals	Megaderma spasma	Lesser false vampire bat	9414
+mLutLut1	freeze_579	GCA_902655055.2	mLutLut1	GCA_902655055.2	Mammals	Lutra lutra	Eurasian otter	9657
+mMusErm1	freeze_579	GCA_009829155.1	mMusErm1	GCA_009829155.1	Mammals	Mustela erminea	stoat	36723
+mMusLut2	freeze_579	GCA_030435805.1	mMusLut2	GCA_030435805.1	Mammals	Mustela lutreola	European mink	9666
+mMusNiv2	freeze_579	GCA_964662115.1	mMusNiv2	GCA_964662115.1	Mammals	Mustela nivalis vulgaris	least weasel	36239
+mNeoVis2	freeze_579	GCA_964106545.1	mNeoVis2	GCA_964106545.1	Mammals	Neogale vison	American mink	452646
+mMarMar1	freeze_579	GCA_963455335.1	mMarMar1	GCA_963455335.1	Mammals	Martes martes	European pine marten	29065
+mMelMel1	freeze_579	GCA_922984935.2	mMelMel1	GCA_922984935.2	Mammals	Meles meles	European badger	9662
+mCanLup2	freeze_579	GCA_048164855.1	mCanLup2	GCA_048164855.1	Mammals	Canis lupus baileyi	Mexican gray wolf	143281
+mVulVul1	freeze_579	GCA_964106825.2	mVulVul1	GCA_964106825.2	Mammals	Vulpes vulpes	red fox	9627
+mLycPic1	freeze_579	GCA_040955705.1	mLycPic1	GCA_040955705.1	Mammals	Lycaon pictus	African hunting dog	9622
+mZalCal1	freeze_579	GCA_009762305.2	mZalCal1	GCA_009762305.2	Mammals	Zalophus californianus	California sea lion	9704
+mHalGry1	freeze_579	GCA_964656455.1	mHalGry1	GCA_964656455.1	Mammals	Halichoerus grypus	grey seal	9711
+mLynCan1	freeze_579	GCA_007474595.2	mLynCan1	GCA_007474595.2	Mammals	Lynx canadensis	Canada lynx	61383
+mNeoNeb1	freeze_579	GCA_028018385.1	mNeoNeb1	GCA_028018385.1	Mammals	Neofelis nebulosa	clouded leopard	61452
+mPanOnc1	freeze_579	GCA_046562875.2	mPanOnc1	GCA_046562875.2	Mammals	Panthera onca	jaguar	9690
+mManPen7	freeze_579	GCA_030020395.1	mManPen7	GCA_030020395.1	Mammals	Manis pentadactyla	Chinese pangolin	143292
+mSunEtr1	freeze_579	GCA_024139225.1	mSunEtr2	GCA_061549455.1	Mammals	Suncus etruscus	Etruscan shrew	109475
+mSorAra2	freeze_579	GCA_027595985.1	mSorAra2	GCA_027595985.1	Mammals	Sorex araneus	European shrew	42254
+mTalEur1	freeze_579	GCA_964194135.1	mTalEur1	GCA_964194135.1	Mammals	Talpa europaea	European mole	9375
+mEriEur2.1	freeze_579	GCA_950295315.1	mEriEur2.1	GCA_950295315.1	Mammals	Erinaceus europaeus	European hedgehog	9365
+mTriVul1	freeze_579	GCA_011100635.1	mTriVul1	GCA_011100635.1	Mammals	Trichosurus vulpecula	common brushtail possum	9337
+mMacEug1	freeze_579	GCA_028372415.2	mMacEug1	GCA_028372415.2	Mammals	Macropus eugenii	Tammar wallaby	9315
+phaCin_HiC	freeze_579	GCA_003287225.3	mPhaCin1	GCA_003287225.3	Mammals	Phascolarctos cinereus	koala	38626
+mMacLag1	freeze_579	GCA_037893015.1	mMacLag1	GCA_037893015.1	Mammals	Macrotis lagotis	greater bilby	92651
+mSmiCra1	freeze_579	GCA_048593235.1	mSmiCra1	GCA_048593235.1	Mammals	Sminthopsis crassicaudata	fat-tailed dunnart	9301
+mSarHar1	freeze_579	GCA_048593225.1	mSarHar1	GCA_048593225.1	Mammals	Sarcophilus harrisii	Tasmanian devil	9305
+mDasMac1	freeze_579	GCA_048593285.1	mDasMac1	GCA_048593285.2	Mammals	Dasyurus maculatus	tiger quoll	9281
+mNotTyp1	freeze_579	GCA_048126345.2	mNotTyp1	GCA_048126345.2	Mammals	Notoryctes typhlops	Southern marsupial mole	37699
+mDroGli1	freeze_579	GCA_019393635.1	mDroGli1	GCA_019393635.1	Mammals	Dromiciops gliroides	monito del montes	33562
+mMonDom1	freeze_579	GCA_027887165.2	mMonDom1	GCA_027887165.2	Mammals	Monodelphis domestica	gray short-tailed opossum	13616
+mOrnAna1	freeze_579	GCA_004115215.4	mOrnAna1	GCA_004115215.4	Mammals	Ornithorhynchus anatinus	platypus	9258
+mTacAcu1	freeze_579	GCA_015852505.1	mTacAcu1	GCA_015852505.1	Mammals	Tachyglossus aculeatus	short-beaked echidna	9261
+bTaeGut7	freeze_579	GCA_048771995.1	bTaeGut7	GCA_048771995.1	Birds	Taeniopygia guttata	zebra finch	59729
+bLonStr1	freeze_579	GCA_046129695.1	bLonStr1	GCA_046129695.1	Birds	Lonchura striata domestica	Bengalese finch	40157
+bVidCha1	freeze_579	GCA_026979565.1	bVidCha1	GCA_026979565.1	Birds	Vidua chalybeata	village indigobird	81927
+bHaeMex1	freeze_579	GCA_027477595.1	bHaeMex1	GCA_027477595.1	Birds	Haemorhous mexicanus	house finch	30427
+bFriCoe1	freeze_579	GCA_963513975.1	bFriCoe1	GCA_963513975.1	Birds	Fringilla coelebs	common chaffinch	37598
+bMelGeo1	freeze_579	GCA_028018845.1	bMelGeo1	GCA_028018845.1	Birds	Melospiza georgiana	swamp sparrow	44398
+bMelMel2	freeze_579	GCA_035770615.1	bMelMel2	GCA_035770615.1	Birds	Melospiza melodia melodia	song sparrow	1914991
+bAmmCau1	freeze_579	GCA_027887145.1	bAmmCau1	GCA_027887145.1	Birds	Ammodramus caudacutus	saltmarsh sparrow	2857398
+bAmmNel1	freeze_579	GCA_027579445.1	bAmmNel1	GCA_027579445.1	Birds	Ammospiza nelsoni	Nelson's sparrow	2857394
+bAmmMai1	freeze_579	GCA_036010785.1	bAmmMai1	GCA_036010785.1	Birds	Ammospiza maritima maritima	seaside sparrow	3111550
+bPasSan2	freeze_579	GCA_031885435.1	bPasSan2	GCA_031885435.1	Birds	Passerculus sandwichensis	Savannah sparrow	161624
+bZonAlb1	freeze_579	GCA_047830755.1	bZonAlb1	GCA_047830755.1	Birds	Zonotrichia albicollis	white-throated sparrow	44394
+bPasDom1	freeze_579	GCA_036417665.1	bPasDom1	GCA_036417665.1	Birds	Passer domesticus	house sparrow	48849
+bSylBor1	freeze_579	GCA_014839755.1	bSylBor1	GCA_014839755.1	Birds	Sylvia borin	garden warbler	73324
+bSylAtr1	freeze_579	GCA_009819655.1	bSylAtr1	GCA_009819655.1	Birds	Sylvia atricapilla	European blackcap	48155
+bHirRus1	freeze_579	GCA_015227805.3	bHirRus1	GCA_015227805.3	Birds	Hirundo rustica	barn swallow	43150
+bZosLat1	freeze_579	GCA_965231275.1	bZosLat1	GCA_965231275.1	Birds	Zosterops lateralis	silver-eye	43581
+bGeoTri1	freeze_579	GCA_009764595.1	bGeoTri1	GCA_009764595.1	Birds	Geothlypis trichas	common yellowthroat	135433
+bEriRub2	freeze_579	GCA_903797595.2	bEriRub2	GCA_903797595.2	Birds	Erithacus rubecula	European robin	37610
+bCatUst1	freeze_579	GCA_009819885.2	bCatUst1	GCA_009819885.2	Birds	Catharus ustulatus	Swainson's thrush	91951
+bPoeAtr1	freeze_579	GCA_030490865.1	bPoeAtr1	GCA_030490865.1	Birds	Poecile atricapillus	black-capped chickadee	48891
+bOenMel1	freeze_579	GCA_029582105.1	bOenMel1	GCA_029582105.1	Birds	Oenanthe melanoleuca	eastern black-eared wheatear	2939378
+bCinCin1	freeze_579	GCA_963662255.1	bCinCin1	GCA_963662255.1	Birds	Cinclus cinclus	white-throated dipper	127875
+bAgePho2	freeze_579	GCA_020745825.3	bAgePho1	GCA_051311805.1	Birds	Agelaius phoeniceus	red-winged blackbird	39638
+bArcTri1	freeze_579	GCA_027559615.1	bArcTri1	GCA_027559615.1	Birds	Acridotheres tristis	common myna	279927
+bLycPyr6	freeze_579	GCA_014706295.2	bLycPyr6	GCA_014706295.2	Birds	Lycocorax pyrrhopterus obiensis	paradise crow	2767082
+bCorHaw1	freeze_579	GCA_020740725.1	bCorHaw1	GCA_020740725.1	Birds	Corvus hawaiiensis	Hawaiian crow	134902
+bCorMon1	freeze_579	GCA_009650955.1	bCorMon1	GCA_009650955.1	Birds	Corvus moneduloides	New Caledonian crow	1196302
+bCyaCrs1	freeze_579	GCA_046129655.1	bCyaCrs1	GCA_046129655.1	Birds	Cyanocitta cristata	blue jay	28727
+bColMon1	freeze_579	GCA_965178545.1	bColMon1	GCA_965178545.1	Birds	Coloeus monedula	jackdaw	30423
+bChiLan1	freeze_579	GCA_009829145.1	bChiLan1	GCA_009829145.1	Birds	Chiroxiphia lanceolata	lanced-tailed manakin	296741
+bDixPip1	freeze_579	GCA_036250125.1	bDixPip1	GCA_036250125.1	Birds	Dixiphia pipra	white-crowned manakin	415032
+bWilVid1	freeze_579	GCA_045364795.1	bWilVid1	GCA_045364795.1	Birds	Willisornis vidua	Xingu scale-backed antbird	1566151
+bAcaChl1	freeze_579	GCA_016904835.2	bAcaChl1	GCA_016904835.3	Birds	Acanthisitta chloris	rifleman	57068
+bStrHab1	freeze_579	GCA_004027225.2	bStrHab1	GCA_004027225.2	Birds	Strigops habroptilus	kakapo	2489341
+bMelUnd1	freeze_579	GCA_012275295.1	bMelUnd1	GCA_012275295.1	Birds	Melopsittacus undulatus	budgerigar	13146
+bAraAra1	freeze_579	GCA_028858755.1	bAraAra1	GCA_028858755.1	Birds	Ara ararauna	blue-and-gold macaw	9226
+bAmaOch1	freeze_579	GCA_039720435.1	bAmaOch1	GCA_039720435.1	Birds	Amazona ochrocephala	yellow-crowned amazon	151761
+bLatDis1	freeze_579	GCA_037157495.1	bLatDis1	GCA_037157495.1	Birds	Lathamus discolor	swift parrot	678569
+bGuaGua1	freeze_579	GCA_045345405.1	bGuaGua1	GCA_045345405.1	Birds	Guaruba guaruba	golden parakeet	51906
+bPsiEch3	freeze_579	GCA_963264785.1	bPsiEch3	GCA_963264785.1	Birds	Psittacula echo	Mauritius parakeet	232653
+bFalPer1	freeze_579	GCA_023634155.1	bFalPer1	GCA_023634155.1	Birds	Falco peregrinus	peregrine falcon	8954
+bFalRus1	freeze_579	GCA_015220075.1	bFalRus1	GCA_015220075.1	Birds	Falco rusticolus	gyrfalcon	120794
+bFalBia1	freeze_579	GCA_023638135.1	bFalBia1	GCA_023638135.1	Birds	Falco biarmicus	Lanner falcon	345155
+bFalChe1	freeze_579	GCA_023634085.1	bFalChe1	GCA_023634085.1	Birds	Falco cherrug	saker falcon	345164
+bFalNau1	freeze_579	GCA_017639655.1	bFalNau1	GCA_017639655.1	Birds	Falco naumanni	lesser kestrel	148594
+bFalPun1	freeze_579	GCA_963210335.1	bFalPun1	GCA_963210335.1	Birds	Falco punctatus	Mauritius kestrel	148596
+bCarCri1	freeze_579	GCA_009819825.1	bCarCri1	GCA_009819825.1	Birds	Cariama cristata	red-legged seriema	54380
+bDryPub1	freeze_579	GCA_014839835.1	bDryPub1	GCA_014839835.1	Birds	Dryobates pubescens	downy woodpecker	118200
+bPogPus1	freeze_579	GCA_015220805.1	bPogPus1	GCA_015220805.1	Birds	Pogoniulus pusillus	red-fronted tinkerbird	488313
+bMerNub1	freeze_579	GCA_009819595.1	bMerNub1	GCA_009819595.1	Birds	Merops nubicus	carmine bee-eater	57421
+bBucAby1	freeze_579	GCA_009769605.1	bBucAby1	GCA_009769605.1	Birds	Bucorvus abyssinicus	Abyssinian ground hornbill	153643
+bTroSur1	freeze_579	GCA_020746105.1	bTroSur1	GCA_020746105.1	Birds	Trogon surrucura	surucua trogon	297711
+bLepDis1	freeze_579	GCA_034619465.1	bLepDis1	GCA_034619465.1	Birds	Leptosomus discolor	cuckoo-roller	188344
+bColStr4	freeze_579	GCA_028858725.2	bColStr4	GCA_028858725.2	Birds	Colius striatus	speckled mousebird	57412
+bStrAlu1	freeze_579	GCA_031877795.1	bStrAlu1	GCA_031877795.1	Birds	Strix aluco	tawny owl	111821
+bAthNoc1	freeze_579	GCA_965140245.1	bAthNoc1	GCA_965140245.1	Birds	Athene noctua	little owl	126797
+bAquChr1	freeze_579	GCA_900496995.4	bAquChr1	GCA_900496995.4	Birds	Aquila chrysaetos chrysaetos	European golden eagle	223781
+bHalAlb1	freeze_579	GCA_947461875.1	bHalAlb1	GCA_947461875.1	Birds	Haliaeetus albicilla	white-tailed eagle	8969
+bHarHar1	freeze_579	GCA_026419915.1	bHarHar1	GCA_026419915.1	Birds	Harpia harpyja	harpy eagle	202280
+bMorGui1	freeze_579	GCA_045345515.1	bMorGui1	GCA_045345515.1	Birds	Morphnus guianensis	crested eagle	252789
+bAccGen1	freeze_579	GCA_929443795.2	bAccGen1	GCA_929443795.2	Birds	Accipiter gentilis	Northern goshawk	8957
+bGypBar2	freeze_579	GCA_028022735.1	bGypBar2	GCA_028022735.1	Birds	Gypaetus barbatus	bearded vulture	33610
+bButBut1	freeze_579	GCA_964188355.1	bButBut1	GCA_964188355.1	Birds	Buteo buteo	common buzzard	30397
+bSarPap1	freeze_579	GCA_037962945.1	bSarPap1	GCA_037962945.1	Birds	Sarcoramphus papa	king vulture	43583
+bPelCri1	freeze_579	GCA_030463565.1	bPelCri1	GCA_030463565.1	Birds	Pelecanus crispus	dalmatian pelican	36300
+bTheCae1	freeze_579	GCA_020745775.1	bTheCae1	GCA_020745775.1	Birds	Theristicus caerulescens	plumbeous ibis	1118847
+bPlaLeu2	freeze_579	GCA_965183815.1	bPlaLeu2	GCA_965183815.1	Birds	Platalea leucorodia	Eurasian spoonbill	257867
+bGulAri2.1	freeze_579	GCA_949628215.1	bGulAri2.1	GCA_990024044.1	Birds	Phalacrocorax aristotelis	European shag	126867
+bPhaCar2	freeze_579	GCA_963921805.1	bPhaCar2	GCA_990025023.1	Birds	Phalacrocorax carbo	great cormorant	9209
+bMorBas2	freeze_579	GCA_031468815.1	bMorBas2	GCA_031468815.1	Birds	Morus bassanus	Northern gannet	37578
+bCicMag1	freeze_579	GCA_017639555.1	bCicMag1	GCA_017639555.1	Birds	Ciconia maguari	Maguari stork	52777
+bCalBor7	freeze_579	GCA_964195595.2	bCalBor7	GCA_990023830.1	Birds	Calonectris borealis	Cory's shearwater	1323832
+bSphHub1	freeze_579	GCA_027474245.1	bSphHub1	GCA_027474245.1	Birds	Spheniscus humboldti	Humboldt penguin	9240
+bGavSte3	freeze_579	GCA_030936135.1	bGavSte3	GCA_030936135.1	Birds	Gavia stellata	red-throated Loon	37040
+bPhaAeh10	freeze_579	GCA_964289735.1	bPhaAeh10	GCA_964289735.1	Birds	Phaethon aethereus	red-billed tropicbird	37045
+bRhyJub1	freeze_579	GCA_027574665.1	bRhyJub1	GCA_027574665.1	Birds	Rhynochetos jubatus	Kagu	54386
+bPluApr1	freeze_579	GCA_017639485.1	bPluApr1	GCA_017639485.1	Birds	Pluvialis apricaria	European golden plover	670352
+bVanVan1	freeze_579	GCA_965231255.1	bVanVan1	GCA_965231255.1	Birds	Vanellus vanellus	Northern lapwing	100859
+bAlcTor1	freeze_579	GCA_008658365.1	bAlcTor1	GCA_008658365.1	Birds	Alca torda	razorbill	28689
+bNumArq3	freeze_579	GCA_964106895.1	bNumArq3	GCA_990024855.1	Birds	Numenius arquata	Eurasian curlew	31919
+bSteHir1	freeze_579	GCA_009819605.1	bSteHir1	GCA_009819605.2	Birds	Sterna hirundo	common tern	108405
+bRisTri1	freeze_579	GCA_028500815.1	bRisTri1	GCA_028500815.1	Birds	Rissa tridactyla	black-legged kittiwake	75485
+bChrRid1	freeze_579	GCA_963924245.1	bChrRid1	GCA_963924245.1	Birds	Chroicocephalus ridibundus	black-headed gull	1192867
+bLarFus1	freeze_579	GCA_963932225.2	bLarFus1	GCA_990025695.1	Birds	Larus fuscus	lesser black-backed gull	8915
+bLarMic1	freeze_579	GCA_964199755.2	bLarMic1	GCA_990025228.1	Birds	Larus michahellis	yellow-legged gull	119627
+bLarArg3	freeze_579	GCA_964417175.1	bLarArg3	GCA_990023869.1	Birds	Larus argentatus	herring gull	35669
+bBalReg1	freeze_579	GCA_011004875.1	bBalReg1	GCA_011004875.1	Birds	Balearica regulorum gibbericeps	grey crowned-crane	100784
+bGruAme1	freeze_579	GCA_028858705.1	bGruAme1	GCA_028858705.1	Birds	Grus americana	whooping crane	9117
+bGruGru1	freeze_579	GCA_964106855.1	bGruGru1	GCA_990023731.1	Birds	Grus grus	Eurasian crane	40816
+bPorHoc1	freeze_579	GCA_020800305.1	bPorHoc1	GCA_020800305.1	Birds	Porphyrio hochstetteri	takahe	439704
+bGalChl1	freeze_579	GCA_964237585.1	bGalChl1	GCA_964237585.1	Birds	Gallinula chloropus	common moorhen	9123
+bOpiHoa1	freeze_579	GCA_030867145.1	bOpiHoa1	GCA_030867145.1	Birds	Opisthocomus hoazin	hoatzin	30419
+bCalAnn1	freeze_579	GCA_003957555.2	bCalAnn1	GCA_003957555.2	Birds	Calypte anna	Anna's hummingbird	9244
+bPhaSup1	freeze_579	GCA_023637945.2	bPhaSup1	GCA_023637945.2	Birds	Phaethornis superciliosus	long-tailed hermit	46513
+bHelExo1	freeze_579	GCA_036169615.1	bHelExo1	GCA_036169615.1	Birds	Heliangelus exortis	tourmaline sunangel	472823
+bApuApu2	freeze_579	GCA_020740795.1	bApuApu2	GCA_020740795.1	Birds	Apus apus	common swift	8895
+bHemCom1	freeze_579	GCA_020745705.1	bHemCom1	GCA_020745705.1	Birds	Hemiprocne comata	whiskered treeswift	243314
+bCapEur3	freeze_579	GCA_907165065.1	bCapEur3	GCA_990023833.1	Birds	Caprimulgus europaeus	Eurasian nightjar	111811
+bAegAlb1	freeze_579	GCA_039906565.1	bAegAlb1	GCA_039906565.1	Birds	Aegotheles albertisi	mountain owlet-nightjar	48277
+bPodStr1	freeze_579	GCA_028020825.1	bPodStr1	GCA_028020825.1	Birds	Podargus strigoides	tawny frogmouth	8905
+bNycGra1	freeze_579	GCA_013368605.1	bNycGra1	GCA_013368605.1	Birds	Nyctibius grandis	great potoo	48427
+bChlMac1	freeze_579	GCA_036417535.1	bChlMac1	GCA_036417535.1	Birds	Chlamydotis macqueenii	MacQueen's bustard	187382
+bTauEry1	freeze_579	GCA_009769465.1	bTauEry1	GCA_009769465.1	Birds	Tauraco erythrolophus	red-crested turaco	121530
+bCucCan1	freeze_579	GCA_017976375.1	bCucCan1	GCA_017976375.1	Birds	Cuculus canorus	common cuckoo	55661
+bPteGut1	freeze_579	GCA_009769525.1	bPteGut1	GCA_009769525.1	Birds	Pterocles gutturalis	yellow-throated sandgrouse	240206
+bStrTur1	freeze_579	GCA_901699155.2	bStrTur1	GCA_901699155.2	Birds	Streptopelia turtur	European turtle dove	177155
+bStrDea1	freeze_579	GCA_964273445.1	bStrDea1	GCA_964273445.1	Birds	Streptopelia decaocto	Eurasian collared-dove	177147
+bNesMay2	freeze_579	GCA_963082525.1	bNesMay2	GCA_963082525.1	Birds	Nesoenas mayeri	pink pigeon	187126
+bCalNic1	freeze_579	GCA_036013445.1	bCalNic1	GCA_036013445.1	Birds	Caloenas nicobarica	Nicobar pigeon	187106
+bPatFas1	freeze_579	GCA_037038585.2	bPatFas1	GCA_037038585.2	Birds	Patagioenas fasciata	band-tailed pigeon	372321
+bColLiv1	freeze_579	GCA_036013475.2	bColLiv1	GCA_036013475.2	Birds	Columba livia	rock dove	8932
+bPhoRub2	freeze_579	GCA_009819775.1	bPhoRub2	GCA_009819775.1	Birds	Phoenicopterus ruber	American flamingo	9218
+bGalGal1	freeze_579	GCA_016700215.2	bGalGal1	GCA_016700215.2	Birds	Gallus gallus	white leghorn layer chicken	9031
+bLagMut1	freeze_579	GCA_023343835.1	bLagMut1	GCA_023343835.1	Birds	Lagopus muta	rock ptarmigan	64668
+bTetUro1.1	freeze_579	GCA_951394365.1	bTetUro1	GCA_951394365.1	Birds	Tetrao urogallus	Western capercaillie	100830
+bCotChi1	freeze_579	GCA_039878825.1	bCotChi1	GCA_039878825.1	Birds	Coturnix chinensis	king quail	46218
+bAytFul2	freeze_579	GCA_009819795.1	bAytFul3	GCA_990023942.1	Birds	Aythya fuligula	tufted duck	219594
+bAytFer1	freeze_579	GCA_964211825.1	bAytFer1	GCA_964211825.1	Birds	Aythya ferina	common pochard	219593
+bAytMar2	freeze_579	GCA_965140915.1	bAytMar2	GCA_965140915.1	Birds	Aythya marila	greater scaup	189534
+bNetRuf1	freeze_579	GCA_964035555.1	bNetRuf1	GCA_964035555.1	Birds	Netta rufina	red-crested pochard	30387
+bAnaPla2	freeze_579	GCA_964188345.1	bAnaPla2	GCA_990024055.1	Birds	Anas platyrhynchos	mallard	8839
+bCygOlo1	freeze_579	GCA_009769625.2	bCygOlo1	GCA_009769625.2	Birds	Cygnus olor	mute swan	8869
+bAnaAcu1	freeze_579	GCA_963932015.1	bAnaAcu1	GCA_990023709.1	Birds	Anas acuta	northern pintail	28680
+bBraCan1	freeze_579	GCA_965231335.1	bBraCan1	GCA_990024285.1	Birds	Branta canadensis	Canada goose	8853
+bAnsCyg1	freeze_579	GCA_040182565.1	bAnsCyg1	GCA_040182565.1	Birds	Anser cygnoides	swan goose	8845
+bAnsBra1	freeze_579	GCA_964034855.1	bAnsBra1	GCA_964034855.1	Birds	Anser brachyrhynchus	pink-footed goose	132585
+bAnsAns1	freeze_579	GCA_964211835.1	bAnsAns1	GCA_964211835.1	Birds	Anser anser	domestic goose	8843
+bBucCla1	freeze_579	GCA_964059595.1	bBucCla1	GCA_990024095.1	Birds	Bucephala clangula	common goldeneye	107022
+bClaHye2	freeze_579	GCA_963989345.1	bClaHye2	GCA_990024318.1	Birds	Clangula hyemalis	long-tailed duck	197941
+bCygCol1	freeze_579	GCA_965151615.1	bCygCol1	GCA_990023702.1	Birds	Cygnus columbianus	tundra swan	110926
+bMerOct1	freeze_579	GCA_036873955.1	bMerOct1	GCA_036873955.1	Birds	Mergus octosetaceus	Brazilian merganser	1570318
+bStrCam1	freeze_579	GCA_040807025.1	bStrCam1	GCA_040807025.1	Birds	Struthio camelus australis	common ostrich	8801
+bEudEle1	freeze_579	GCA_047922985.1	bEudEle1	GCA_047922985.1	Birds	Eudromia elegans	elegant crested tinamou	8805
+bDroNov1	freeze_579	GCA_036370855.1	bDroNov1	GCA_036370855.1	Birds	Dromaius novaehollandiae	emu	8790
+bAptMan1	freeze_579	GCA_036417845.1	bAptMan1	GCA_036417845.1	Birds	Apteryx mantelli	North Island brown kiwi	2696672
+bPtePen1	freeze_579	GCA_028389875.1	bPtePen1	GCA_028389875.1	Birds	Rhea pennata	lesser rhea	8795
+rAllMis1	freeze_579	GCA_030867095.1	rAllMis1	GCA_030867095.1	Reptiles	Alligator mississippiensis	American alligator	8496
+rGavGan2	freeze_579	GCA_030020295.1	rGavGan2	GCA_030020295.1	Reptiles	Gavialis gangeticus	Indian gharial	94835
+ASM3395843v1	freeze_579	GCA_033958435.1	rCarIns1	GCA_033958435.1	Reptiles	Carettochelys insculpta	pig-nosed turtle	44489
+rCheMyd1	freeze_579	GCA_015237465.2	rCheMyd1	GCA_015237465.2	Reptiles	Chelonia mydas	green sea turtle	8469
+rCarCar2	freeze_579	GCA_965140235.1	rCarCar2	GCA_965140235.1	Reptiles	Caretta caretta	loggerhead sea turtle	8467
+rLepKem1	freeze_579	GCA_965140285.1	rLepKem1	GCA_965140285.1	Reptiles	Lepidochelys kempii	Kemp's ridley sea turtle	8472
+rLepOli2	freeze_579	GCA_965140295.1	rLepOli2	GCA_965140295.1	Reptiles	Lepidochelys olivacea	Pacific ridley sea turtle	27788
+rNatDep1	freeze_579	GCA_965152275.1	rNatDep1	GCA_965152275.1	Reptiles	Natator depressus	Australian flatback sea turtle	27790
+rEreImb1	freeze_579	GCA_965152235.1	rEreImb1	GCA_965152235.1	Reptiles	Eretmochelys imbricata	Hawksbill sea turtle	27787
+rMacSuw1	freeze_579	GCA_033349115.1	rMacSuw1	GCA_033349115.1	Reptiles	Macrochelys suwanniensis	Suwannee snapping turtle	3026461
+rDerCor1	freeze_579	GCA_009764565.4	rDerCor1	GCA_009764565.4	Reptiles	Dermochelys coriacea	leatherback sea turtle	27794
+rEmyOrb1	freeze_579	GCA_028017835.1	rEmyOrb1	GCA_028017835.1	Reptiles	Emys orbicularis	European pond turtle	82168
+rMalTer1	freeze_579	GCA_027887155.1	rMalTer1	GCA_027887155.1	Reptiles	Malaclemys terrapin pileata	Mississippi diamondback terrapin	2991368
+rPanTec1	freeze_579	GCA_045781085.1	rPanTec1	GCA_045781085.1	Reptiles	Pangshura tecta	Indian roofed turtle	260642
+rSteOdo2_p1.0	freeze_579	GCA_032164245.1	rSteOdo2	GCA_032164245.2	Reptiles	Sternotherus odoratus	Eastern musk turtle	142480
+rGopEvg1	freeze_579	GCA_007399415.1	rGopEvg1	GCA_007399415.1	Reptiles	Gopherus evgoodei	Goode's Thornscrub Tortoise	1825980
+rGopFla2	freeze_579	GCA_025201925.1	rGopFla2	GCA_025201925.1	Reptiles	Gopherus flavomarginatus	Mexican gopher tortoise	286002
+rMyuGeo1	freeze_579	GCA_040894355.2	rMyuGeo1	GCA_040894355.2	Reptiles	Myuchelys georgesi	Bellinger river turtle	1041117
+rPodExp1	freeze_579	GCA_045364815.1	rPodExp1	GCA_045364815.1	Reptiles	Podocnemis expansa	arrau turtle	44507
+rCanAsp1	freeze_579	GCA_035149785.1	rCanAsp1	GCA_035149785.1	Reptiles	Candoia aspera	viper boa	51853
+rLiaOli1	freeze_579	GCA_030867105.1	rLiaOli1	GCA_030867105.1	Reptiles	Liasis olivaceus	olive python	283338
+rVipLat1	freeze_579	GCA_024294585.1	rVipLat1	GCA_024294585.1	Reptiles	Vipera latastei	snub-nosed viber	246179
+rVipUrs1	freeze_579	GCA_947247035.1	rVipUrs1	GCA_947247035.1	Reptiles	Vipera ursinii	Hungarian meadow viper	103942
+rVipBer3	freeze_579	GCA_964194415.1	rVipBer3	GCA_964194415.1	Reptiles	Vipera berus	adder	31155
+rThaEle1	freeze_579	GCA_009769535.1	rThaEle1	GCA_009769535.1	Reptiles	Thamnophis elegans	Western terrestrial garter snake	35005
+rNatHel1	freeze_579	GCA_964273705.1	rNatHel1	GCA_964273705.1	Reptiles	Natrix helvetica	barred grass snake	2025560
+rEryReg1	freeze_579	GCA_031021105.1	rEryReg1	GCA_031021105.1	Reptiles	Erythrolamprus reginae	royal ground snake	121349
+rAnoSag1	freeze_579	GCA_037176765.1	rAnoSag1	GCA_037176765.1	Reptiles	Anolis sagrei	brown anole	38937
+rBraPum1	freeze_579	GCA_047715975.2	rBraPum1	GCA_047715975.2	Reptiles	Bradypodion pumilum	Cape dwarf chameleon	179887
+rFurPar1	freeze_579	GCA_030440675.1	rFurPar1	GCA_030440675.1	Reptiles	Furcifer pardalis	panther chameleon	187939
+rCycPin1	freeze_579	GCA_030412105.1	rCycPin1	GCA_030412105.1	Reptiles	Cyclura pinguis	stout iguana	118683
+rElgMul1	freeze_579	GCA_023053635.2	rElgMul1	GCA_023053635.2	Reptiles	Elgaria multicarinata webbii	Southern alligator lizard	159646
+rAnnSte1	freeze_579	GCA_051312515.2	rAnnSte1	GCA_051312515.2	Reptiles	Anniella stebbinsi	Southern California legless lizard	2202111
+rShiCro1	freeze_579	GCA_021292165.1	rShiCro1	GCA_021292165.1	Reptiles	Shinisaurus crocodilurus	Chinese crocodile lizard	52224
+rLacAgi1	freeze_579	GCA_009819535.1	rLacAgi1	GCA_009819535.1	Reptiles	Lacerta agilis	sand lizard	80427
+rZooViv1	freeze_579	GCA_963506605.1	rZooViv1	GCA_963506605.1	Reptiles	Zootoca vivipara	European common lizard	8524
+rPodRaf1	freeze_579	GCA_027172205.1	rPodRaf1	GCA_027172205.1	Reptiles	Podarcis raffonei	Aeolian wall lizard	65483
+rPodCre2.1	freeze_579	GCA_951804945.1	rPodCre2.1	GCA_951804945.1	Reptiles	Podarcis cretensis	Cretan wall lizard	1330250
+rPodSic1	freeze_579	GCA_964188175.1	rPodSic1	GCA_964188175.1	Reptiles	Podarcis siculus	Italian wall lizard	65484
+rPodMur119	freeze_579	GCA_964188315.1	rPodMur119	GCA_964188315.1	Reptiles	Podarcis muralis	common wall lizard	64176
+rPodBoc1	freeze_579	GCA_964188305.1	rPodBoc1	GCA_964188305.1	Reptiles	Podarcis bocagei	Bocage's wall lizard	90520
+rPodGai1	freeze_579	GCA_964106915.2	rPodGai1	GCA_964106915.2	Reptiles	Podarcis gaigeae	Skyros wall lizard	90521
+rPodPit1	freeze_579	GCA_964106645.2	rPodPit1	GCA_964106645.3	Reptiles	Podarcis pityusensis	Ibiza wall lizard	74359
+rPodErh1	freeze_579	GCA_964252035.1	rPodErh1	GCA_964252035.2	Reptiles	Podarcis erhardii	Aegean wall lizard	140042
+rPodMel1	freeze_579	GCA_964234715.1	rPodMel1	GCA_964234715.1	Reptiles	Podarcis melisellensis	Dalmatian wall lizard	65482
+rPodFil1	freeze_579	GCA_964270895.1	rPodFil1	GCA_964270895.1	Reptiles	Podarcis filfolensis	Filfola wall lizard	65481
+rPodLio1	freeze_579	GCA_965112155.1	rPodLio1	GCA_965112155.1	Reptiles	Podarcis liolepis	Catalonian wall lizard	662736
+rPodVau1	freeze_579	GCA_965113315.1	rPodVau1	GCA_965113315.1	Reptiles	Podarcis vaucheri	Andalusian wall lizard	140051
+rPodTil1	freeze_579	GCA_965153285.1	rPodTil1	GCA_965153285.1	Reptiles	Podarcis tiliguerta	Tyrrhenian wall lizard	65485
+rRhiFlo1	freeze_579	GCA_030035675.1	rRhiFlo1	GCA_030035675.1	Reptiles	Rhineura floridana	Florida worm lizard	261503
+rAspTig1	freeze_579	GCA_023333525.2	rAspTig1	GCA_023333525.2	Reptiles	Aspidoscelis tigris stejnegeri	Western whiptail stejnegeri	2917703
+rTilSci1	freeze_579	GCA_035046505.1	rTilSci1	GCA_035046505.1	Reptiles	Tiliqua scincoides	blue-tongued skink	71010
+rEulEur1	freeze_579	GCA_029931775.1	rEulEur1	GCA_029931775.1	Reptiles	Euleptes europaea	European leaf-toed gecko	460621
+rEubMac1	freeze_579	GCA_028583425.1	rEubMac1	GCA_028583425.1	Reptiles	Eublepharis macularius	leopard gecko	481883
+rDibSmi1	freeze_579	GCA_046126795.1	rDibSmi1	GCA_046126795.1	Reptiles	Dibamus smithi	Smith's blind skink	3379902
+aDisPic1	freeze_579	GCA_027410445.1	aDisPic1	GCA_027410445.1	Amphibians	Discoglossus pictus	painted frog	8351
+aBomBom1	freeze_579	GCA_027579735.1	aBomBom1	GCA_027579735.1	Amphibians	Bombina bombina	European fire-bellied toad	8345
+aBomVar4	freeze_579	GCA_964205295.1	aBomVar4	GCA_964205295.1	Amphibians	Bombina variegata	yellow-bellied toad	8348
+aRhiDor1	freeze_579	GCA_037306005.1	aRhiDor1	GCA_037306005.1	Amphibians	Rhinophrynus dorsalis	Mexican burrowing toad	43566
+aAscTru1	freeze_579	GCA_040206685.1	aAscTru1	GCA_040206685.1	Amphibians	Ascaphus truei	coastal tailed frog	8439
+aPelFus1	freeze_579	GCA_036172605.1	aPelFus1	GCA_036172605.1	Amphibians	Pelobates fuscus	common spadefoot toad	191477
+aPelIbe1	freeze_579	GCA_036172795.1	aPelIbe1	GCA_036172795.1	Amphibians	Pelodytes ibericus	Iberian parsley frog	233781
+aSpeBom1	freeze_579	GCA_027358695.2	aSpeBom1	GCA_027358695.2	Amphibians	Spea bombifrons	plain spadefoot toad	233779
+aXenPet1	freeze_579	GCA_038501925.1	aXenPet1	GCA_038501925.1	Amphibians	Xenopus petersii	Peter's clawed frog	288555
+aEleCoq1	freeze_579	GCA_035609145.1	aEleCoq1	GCA_035609145.1	Amphibians	Eleutherodactylus coqui	coqui	57060
+aHypRig1	freeze_579	GCA_040937935.1	aHypRig1	GCA_040937935.1	Amphibians	Hyperolius riggenbachi	Riggenbach's reed frog	752182
+aBufBuf1	freeze_579	GCA_905171765.1	aBufBuf1	GCA_905171765.1	Amphibians	Bufo bufo	European toad	8384
+aDenEbr1	freeze_579	GCA_027789765.1	aDenEbr1	GCA_027789765.1	Amphibians	Dendropsophus ebraccatus	hourglass treefrog	150705
+aHylSar1	freeze_579	GCA_029499605.1	aHylSar1	GCA_029499605.1	Amphibians	Hyla sarda	Sardinian treefrog	327740
+aRanImi1	freeze_579	GCA_032444005.1	aRanImi1	GCA_032444005.1	Amphibians	Ranitomeya imitator	mimic poison frog	111125
+aAnoBae1	freeze_579	GCA_048569485.1	aAnoBae1	GCA_048569485.1	Amphibians	Anomaloglossus baeobatrachus	Edward's Rocket Frog	238106
+aEngPut4	freeze_579	GCA_040894005.1	aEngPut4	GCA_040894005.1	Amphibians	Engystomops pustulosus	tungara frog	76066
+aLepFus1	freeze_579	GCA_031893055.1	aLepFus1	GCA_031893055.2	Amphibians	Leptodactylus fuscus	rufous frog	238119
+aPseCor3	freeze_579	GCA_028390025.1	aPseCor3	GCA_028390025.1	Amphibians	Pseudophryne corroboree	Southern corroboree frog	495146
+aMixFle1	freeze_579	GCA_038048845.1	aMixFle1	GCA_038048845.1	Amphibians	Mixophyes fleayi	Fleay's barred frog	3061075
+aGasCar1	freeze_579	GCA_027917425.1	aGasCar1	GCA_027917425.1	Amphibians	Gastrophryne carolinensis	Eastern narrow-mouthed toad	8429
+aManAur1	freeze_579	GCA_048565345.1	aManAur1	GCA_048565345.1	Amphibians	Mantella aurantiaca	golden mantella	43514
+aRanTem1	freeze_579	GCA_905171775.1	aRanTem1	GCA_905171775.1	Amphibians	Rana temporaria	European common frog	8407
+aPelLes1	freeze_579	GCA_965119305.1	aPelLes1	GCA_965119305.1	Amphibians	Pelophylax lessonae	pool frog	45623
+aAmbMet2	freeze_579	GCA_040938575.1	aAmbMet2	GCA_040938575.1	Amphibians	Ambystoma mexicanum	axolotl	8296
+aPleWal1	freeze_579	GCA_026652325.1	aPleWal1	GCA_031143425.1	Amphibians	Pleurodeles waltl	Iberian ribbed newt	8319
+aTriCri1	freeze_579	GCA_964204655.1	aTriCri1	GCA_964204655.1	Amphibians	Triturus cristatus	warty newt	8323
+aLisVul1	freeze_579	GCA_964263255.1	aLisVul1	GCA_964263255.2	Amphibians	Lissotriton vulgaris	common newt	8324
+aLisHel1	freeze_579	GCA_964261635.1	aLisHel1	GCA_964261635.2	Amphibians	Lissotriton helveticus	palmate newt	256425
+aRhiBiv1	freeze_579	GCA_901001135.2	aRhiBiv1	GCA_901001135.2	Amphibians	Rhinatrema bivittatum	two-lined caecilian	194408
+aMicUni1	freeze_579	GCA_901765095.2	aMicUni1	GCA_901765095.2	Amphibians	Microcaecilia unicolor	tiny cayenne caecilian	1415580
+aGeoSer1	freeze_579	GCA_902459505.2	aGeoSer1	GCA_902459505.2	Amphibians	Geotrypetes seraphini	Gaboon caecilian	260995
+fErpCal1.3	freeze_579	GCA_900747795.4	fErpCal1	GCA_900747795.4	Fishes	Erpetoichthys calabaricus	reedfish	27687
+fAciRut3	freeze_579	GCA_902713425.2	fAciRut3	GCA_902713425.2	Fishes	Acipenser ruthenus	sterlet	7906
+fAmiCal2	freeze_579	GCA_036373705.1	fAmiCal2	GCA_036373705.1	Fishes	Amia ocellicauda	emerald bowfin	2972642
+fLepOcu1	freeze_579	GCA_040954835.1	fLepOcu1	GCA_040954835.1	Fishes	Lepisosteus oculatus	spotted gar	7918
+fMegCyp1	freeze_579	GCA_013368585.1	fMegCyp1	GCA_013368585.1	Fishes	Megalops cyprinoides	Indo-pacific tarpon	118141
+fAngAng1	freeze_579	GCA_013347855.1	fAngAng1	GCA_013347855.1	Fishes	Anguilla anguilla	European eel	7936
+fConCon1	freeze_579	GCA_963514075.1	fConCon1	GCA_963514075.1	Fishes	Conger conger	European conger	82655
+fSclFor1	freeze_579	GCA_900964775.1	fSclFor1	GCA_900964775.1	Fishes	Scleropages formosus	golden arowana	113540
+fDenClu1	freeze_579	GCA_900700375.2	fDenClu1	GCA_900700375.2	Fishes	Denticeps clupeoides	denticle herring	299321
+fAloSap1	freeze_579	GCA_018492685.1	fAloSap1	GCA_018492685.1	Fishes	Alosa sapidissima	American shad	34773
+fSprSpr1	freeze_579	GCA_963457725.1	fSprSpr1	GCA_963457725.1	Fishes	Sprattus sprattus	European sprat	196075
+fSarPil1	freeze_579	GCA_963854185.1	fSarPil1	GCA_963854185.1	Fishes	Sardina pilchardus	sardine	27697
+fColCha1	freeze_579	GCA_048544225.1	fCoiMys1	GCA_048544225.1	Fishes	Coilia mystus	Osbeck's grenadier anchovy	286537
+fChaCha1	freeze_579	GCA_902362185.1	fChaCha1	GCA_902362185.1	Fishes	Chanos chanos	milkfish	29144
+fDanRer6	freeze_579	GCA_052040795.1	fDanRer6	GCA_052040795.2	Fishes	Danio rerio	zebrafish	7955
+fPhoPho1	freeze_579	GCA_949152265.1	fPhoPho1	GCA_949152265.1	Fishes	Phoxinus phoxinus	Eurasian minnow	58324
+fRutRut2	freeze_579	GCA_951802725.1	fRutRut2	GCA_951802725.1	Fishes	Rutilus rutilus	roach minnow	48668
+fSquCep2.1	freeze_579	GCA_949319135.1	fSquCep2.1	GCA_949319135.1	Fishes	Squalius cephalus	European chub	8284
+fBarBab1	freeze_579	GCA_936440315.1	fBarBab1	GCA_936440315.1	Fishes	Barbus barbus	barbel	40830
+fCarcar2	freeze_579	GCA_963082965.1	fCarCar2	GCA_963082965.1	Fishes	Carassius carassius	crucian carp	217509
+fBarBar1	freeze_579	GCA_947034865.1	fBarBar1	GCA_947034865.1	Fishes	Barbatula barbatula	stone loach	135647
+fAbrBra2.1	freeze_579	GCA_963993115.1	fAbrBra2.1	GCA_963993115.1	Fishes	Abramis brama	common bream	38527
+fScaEry2	freeze_579	GCA_964197995.1	fScaEry2	GCA_964197995.2	Fishes	Scardinius erythrophthalmus	common rudd	58319
+fLeuLeu2	freeze_579	GCA_965113295.1	fLeuLeu2	GCA_965113295.1	Fishes	Leuciscus leuciscus	common dace	58325
+fGobGob1	freeze_579	GCA_949357685.1	fGobGob1	GCA_949357685.1	Fishes	Gobio gobio	gudgeon	27704
+fCypVen1	freeze_579	GCA_038024135.1	fCypVen1	GCA_038024135.1	Fishes	Cyprinella venusta	blacktail shiner	28792
+fRhiNas1	freeze_579	GCA_048301585.1	fRhiNas1	GCA_048301585.1	Fishes	Rhinogobio nasutus	Rhinogobio nasutus	2590489
+fEleEle2	freeze_579	GCA_041902795.1	fEleEle2	GCA_041902795.1	Fishes	Electrophorus electricus	electric eel	8005
+fPygNat1	freeze_579	GCA_015220715.1	fPygNat1	GCA_015220715.1	Fishes	Pygocentrus nattereri	red-bellied piranha	42514
+fHopMal1	freeze_579	GCA_029633855.2	fHopMal1	GCA_029633855.2	Fishes	Hoplias malabaricus	trahira	27720
+fSalBra1	freeze_579	GCA_030463535.1	fSalBra1	GCA_030463535.1	Fishes	Salminus brasiliensis	golden dorado	930266
+fAstMex1	freeze_579	GCA_023375975.1	fAstMex3	GCA_023375975.1	Fishes	Astyanax mexicanus	Mexican tetra	7994
+fSilAri1	freeze_579	GCA_946808225.1	fSilAri3	GCA_946808225.1	Fishes	Silurus aristotelis	Aristotle's catfish	933932
+fPanHyp1	freeze_579	GCA_027358585.1	fPanHyp1	GCA_027358585.1	Fishes	Pangasianodon hypophthalmus	striped catfish	310915
+fNeoGra1	freeze_579	GCA_027579695.1	fNeoGra1	GCA_027579695.1	Fishes	Neoarius graeffei	blue salmon catfish	443677
+fTriRos1	freeze_579	GCA_030014385.1	fTriRos1	GCA_030014385.1	Fishes	Trichomycterus rosablanca	Rosablanca cavefish	2290929
+fClaGar1	freeze_579	GCA_024256435.1	fClaGar1	GCA_024256435.1	Fishes	Clarias gariepinus	North African catfish	13013
+fArgSil1	freeze_579	GCA_951799395.1	fArgSil1	GCA_951799395.1	Fishes	Argentina silus	greater argentine	446415
+fNanAnt1	freeze_579	GCA_963989245.1	fNanAnt1	GCA_963989245.1	Fishes	Nansenia antarctica	pencil smelt	443705
+fAplTae1	freeze_579	GCA_017639675.1	fAplTae1	GCA_017639675.1	Fishes	Aplochiton taeniatus	peladilla	946358
+fEsoLuc1	freeze_579	GCA_011004845.1	fEsoLuc1	GCA_011004845.1	Fishes	Esox lucius	Northern pike	8010
+fSalTru1	freeze_579	GCA_901001165.2	fSalTru1	GCA_901001165.2	Fishes	Salmo trutta	brown trout	8032
+fSalAlp3	freeze_579	GCA_054100595.1	fSalAlp3	GCA_054100595.1	Fishes	Salvelinus alpinus	Arctic char	8036
+fCorLav1	freeze_579	GCA_964263955.1	fCorLav1	GCA_964263955.1	Fishes	Coregonus lavaretus	common whitefish	59291
+fOsmMor3	freeze_579	GCA_038355195.1	fOsmMor3	GCA_038355195.1	Fishes	Osmerus mordax	rainbow smelt	8014
+fOsmEpe2	freeze_579	GCA_963692335.1	fOsmEpe2	GCA_963692335.1	Fishes	Osmerus eperlanus	European smelt	29151
+fBorAnt1	freeze_579	GCA_949987555.1	fBorAnt1	GCA_949987555.1	Fishes	Borostomias antarcticus	large-eye snaggletooth	473354
+fNotCoa1	freeze_579	GCA_963971535.1	fNotCoa1	GCA_963971535.1	Fishes	Notolepis coatsi	Antarctic jonasfish	948063
+fEleAnt2	freeze_579	GCA_951216825.1	fEleAnt2	GCA_951216825.1	Fishes	Electrona antarctica	Antarctic lanternfish	206093
+fProPar1	freeze_579	GCA_964188405.1	fProPar1	GCA_964188405.1	Fishes	Protomyctophum parallelum	parallel lanternfish	1091426
+fGymBra2	freeze_579	GCA_963280865.1	fGymBra2	GCA_963280865.1	Fishes	Gymnoscopelus braueri	Brauer's lanternfish	948025
+fGymMic1	freeze_579	GCA_963454915.1	fGymMic1	GCA_963454915.1	Fishes	Gymnoscopelus microlampas	minispotted lanternfish	1090481
+fNanAch1	freeze_579	GCA_963921795.1	fNanAch1	GCA_963921795.1	Fishes	Nannobrachium achirus	Lantern fish	473322
+fProBol1	freeze_579	GCA_963924005.1	fProBol1	GCA_963924005.1	Fishes	Protomyctophum bolini	Bolin’s lanternfish	443714
+fLamInc1	freeze_579	GCA_029633865.1	fLamInc1	GCA_029633865.1	Fishes	Lampris incognitus	smalleye Pacific opah	2546036
+fAmbSpe1	freeze_579	GCA_046255685.1	fAmbSpe1	GCA_046255685.1	Fishes	Amblyopsis spelaea	Northern cavefish	1195602
+fZeuFab8	freeze_579	GCA_960531495.1	fZeuFab8	GCA_960531495.2	Fishes	Zeus faber	John dory	64108
+fGadMor3	freeze_579	GCA_902167405.1	fGadMor3	GCA_902167405.1	Fishes	Gadus morhua	Atlantic cod	8049
+fPolPol2.1	freeze_579	GCA_949987615.1	fPolPol2.1	GCA_949987615.1	Fishes	Pollachius pollachius	European pollock	185739
+fMicPou1	freeze_579	GCA_964030765.1	fMicPou1	GCA_964030765.1	Fishes	Micromesistius poutassou	blue whiting	81636
+fMelZug1	freeze_579	GCA_049190665.1	fMelZug1	GCA_057876845.1	Fishes	Melanonus zugmayeri	arrowtail	181410
+fPolLow2	freeze_579	GCA_047511565.1	fPolLow2	GCA_047511565.1	Fishes	Polymixia lowei	beardfish	143326
+fPolHol1	freeze_579	GCA_048537225.1	fPolHol1	GCA_048537225.1	Fishes	Polymixia cf. hollisterae	Bermuda beardfish	3239838
+fPorCra3	freeze_579	GCA_964638095.1	fPorCra3	GCA_964638095.1	Fishes	Poromitra crassiceps	crested bigscale	88708
+fCenGer3	freeze_579	GCA_048128805.1	fCenGer3	GCA_048128805.1	Fishes	Centroberyx gerrardi	bight redfish	166262
+fMyrMur1	freeze_579	GCA_902150065.1	fMyrMur1	GCA_902150065.1	Fishes	Myripristis murdjan	pinecone soldierfish	586833
+fThaAma1	freeze_579	GCA_902500255.1	fThaAma1	GCA_902500255.1	Fishes	Thalassophryne amazonica	prehistoric monster fish	390379
+fPerMag1	freeze_579	GCA_009829125.3	fPerMag1	GCA_009829125.3	Fishes	Periophthalmus magnuspinnatus	Korean giant-fin mudskipper	409849
+fGobNig1	freeze_579	GCA_951799975.1	fGobNig1	GCA_951799975.1	Fishes	Gobius niger	black goby	85417
+fSynAcu1	freeze_579	GCA_901709675.2	fSynAcu1	GCA_901709675.2	Fishes	Syngnathus acus	greater pipefish	161584
+fSynTyp1	freeze_579	GCA_048301445.1	fSynTyp1	GCA_048301445.1	Fishes	Syngnathus typhle	broad-nosed pipefish	161592
+fAulMac1	freeze_579	GCA_048301465.1	fAulMac1	GCA_048301465.1	Fishes	Aulostomus maculatus	West Atlantic trumpetfish	150449
+fThuMac1	freeze_579	GCA_910596095.1	fThuMac1	GCA_910596095.1	Fishes	Thunnus maccoyii	southern bluefin tuna	8240
+fThuThy2	freeze_579	GCA_963924715.1	fThuThy2	GCA_963924715.1	Fishes	Thunnus thynnus	northern bluefin tuna	8237
+fThuAlb1	freeze_579	GCA_914725855.1	fThuAlb1	GCA_914725855.3	Fishes	Thunnus albacares	yellowfin tuna	8236
+fScoJap1	freeze_579	GCA_027409825.1	fScoJap1	GCA_027409825.1	Fishes	Scomber japonicus	Pacific chub mackerel	13676
+fScoSco1	freeze_579	GCA_963691925.1	fScoSco1	GCA_963691925.1	Fishes	Scomber scombrus	Atlantic mackerel	13677
+fArrGeo1	freeze_579	GCA_042242135.1	fArrGeo1	GCA_042242135.1	Fishes	Arripis georgiana	Australian herring	3352246
+fMasArm1	freeze_579	GCA_900324485.3	fMasArm1	GCA_900324485.3	Fishes	Mastacembelus armatus	zig-zag eel	205130
+fAnaTes1	freeze_579	GCA_900324465.3	fAnaTes1	GCA_900324465.3	Fishes	Anabas testudineus	climbing perch	64144
+fBetSpl5	freeze_579	GCA_900634795.4	fBetSpl5	GCA_900634795.4	Fishes	Betta splendens	Siamese fighting fish	158456
+fToxJac2	freeze_579	GCA_017976425.1	fToxJac2	GCA_017976425.1	Fishes	Toxotes jaculatrix	banded archerfish	941984
+fHipHip1	freeze_579	GCA_009819705.1	fHipHip1	GCA_009819705.1	Fishes	Hippoglossus hippoglossus	Atlantic halibut	8267
+fPlePla1	freeze_579	GCA_947347685.1	fPlePla1	GCA_947347685.1	Fishes	Pleuronectes platessa	European plaice	8262
+fPlaFle2.1	freeze_579	GCA_949316205.1	fPlaFle2	GCA_949316205.1	Fishes	Platichthys flesus	European flounder	8260
+fLimLim1	freeze_579	GCA_963576545.1	fLimLim1	GCA_963576545.1	Fishes	Limanda limanda	common dab	27771
+fMicKit1	freeze_579	GCA_964266715.1	fMicKit1	GCA_964266715.1	Fishes	Microstomus kitt	lemon sole	106175
+fSolSol10.1	freeze_579	GCA_958295425.1	fSolSol10	GCA_958295425.1	Fishes	Solea solea	common sole	90069
+fMicVar1	freeze_579	GCA_963457635.1	fMicVar1	GCA_963457635.1	Fishes	Microchirus variegatus	thickback sole	90074
+fScoMax1	freeze_579	GCA_963854745.1	fScoMax1	GCA_963854745.1	Fishes	Scophthalmus maximus	turbot	52904
+fEcheNa1	freeze_579	GCA_900963305.2	fEcheNa1	GCA_900963305.2	Fishes	Echeneis naucrates	live sharksucker	173247
+fTraTra1	freeze_579	GCA_905171665.2	fTraTra1	GCA_905171665.2	Fishes	Trachurus trachurus	Atlantic horse mackerel	36212
+fParRan2	freeze_579	GCA_900634625.2	fParRan2	GCA_900634625.2	Fishes	Parambassis ranga	Indian glassy fish	210632
+fAstCal1	freeze_579	GCA_964374335.1	fAstCal68	GCA_964374335.1	Fishes	Astatotilapia calliptera	Eastern happy	8154
+fArcCen1	freeze_579	GCA_007364275.2	fArcCen1	GCA_007364275.2	Fishes	Archocentrus centrarchus	flier cichlid	63155
+fRhaChi2	freeze_579	GCA_963969265.1	fRhaChi2	GCA_963969265.1	Fishes	Rhamphochromis sp. chilingali	Chilingali cichlid	454631
+fAulStu2	freeze_579	GCA_965226115.1	fAulStu2	GCA_965226115.1	Fishes	Aulonocara stuartgranti	flavescent peacock cichlid	286572
+fScaArg1	freeze_579	GCA_020382885.1	fScaArg1	GCA_020382885.1	Fishes	Scatophagus argus	spotted scat	75038
+fAnaAna1	freeze_579	GCA_014839685.1	fAnaAna1	GCA_014839685.1	Fishes	Anableps anableps	largescale four-eyes	195821
+DD_fGirMul_XY1	freeze_579	GCA_021462225.2	fGirMul1	GCA_021462225.2	Fishes	Girardinichthys multiradiatus	darkedged splitfin	208333
+fFunDia1	freeze_579	GCA_037039145.1	fFunDia1	GCA_037039145.1	Fishes	Fundulus diaphanus	banded killifish	54267
+fCheLab1	freeze_579	GCA_963514085.1	fCheLab1	GCA_963514085.1	Fishes	Chelon labrosus	thicklip grey mullet	48171
+fMelBoe1	freeze_579	GCA_017639745.1	fMelBoe1	GCA_017639745.1	Fishes	Melanotaenia boesemani	Boeseman’s rainbowfish	1250792
+fTelBon1	freeze_579	GCA_933228915.1	fTelBon1	GCA_933228915.1	Fishes	Telmatherina bonti	telmatherina bonti	446457
+fOdoBon6	freeze_579	GCA_027942865.1	fOdoBon6	GCA_027942865.1	Fishes	Odontesthes bonariensis	pejerrey	219752
+fMenAtl1	freeze_579	GCA_048628825.1	fMenMen1	GCA_048628825.1	Fishes	Menidia menidia	Atlantic silverside	238744
+fXenCan1	freeze_579	GCA_014839995.1	fXenCan1	GCA_014839995.1	Fishes	Xenentodon cancila	needlefish	129108
+fPhoLeu1	freeze_579	GCA_020510985.1	fPhoLeu1	GCA_020510985.1	Fishes	Pholidichthys leucotaenia	convict blenny	390368
+fHypImm3	freeze_579	GCA_949357725.1	fHypImm3	GCA_949357725.1	Fishes	Hyperoplus immaculatus	greater sand eel	1484357
+fAmmMar1	freeze_579	GCA_949987685.1	fAmmMar1	GCA_949987685.1	Fishes	Ammodytes marinus	lesseer sand eel	146480
+fSalaFa1	freeze_579	GCA_902148845.1	fSalaFa1	GCA_902148845.1	Fishes	Salarias fasciatus	jewelled blenny	181472
+fBleOce1	freeze_579	GCA_963422515.1	fBleOce1	GCA_963422515.1	Fishes	Blennius ocellaris	butterfly blenny	195075
+fLipPho2	freeze_579	GCA_963383615.1	fLipPho2	GCA_963383615.2	Fishes	Lipophrys pholis	shanny	56720
+fCriAus1	freeze_579	GCA_049082185.1	fCriAus1	GCA_049082185.1	Fishes	Cristiceps australis	crested weedfish	879810
+fDirArg1	freeze_579	GCA_048569125.1	fDirArg3	GCA_048569125.1	Fishes	Diretmus argenteus	silver spinyfin	88682
+fEnoArm2	freeze_579	GCA_043641665.1	fEnoArm2	GCA_043641665.1	Fishes	Enoplosus armatus	old wife	215367
+fMicSal1	freeze_579	GCA_019677235.1	fMicSal1	GCA_019677235.1	Fishes	Micropterus salmoides	large-mouth bass	27706
+fNotCel1	freeze_579	GCA_009762535.1	fNotCel1	GCA_009762535.1	Fishes	Notolabrus celidotus	New Zealand spotty wrasse	1203425
+fTauAds1	freeze_579	GCA_020745685.1	fTauAds1	GCA_020745685.1	Fishes	Tautogolabrus adspersus	cunner	34787
+fLabMix1	freeze_579	GCA_963584025.1	fLabMix1	GCA_963584025.1	Fishes	Labrus mixtus	cuckoo wrasse	508554
+fLabBer1	freeze_579	GCA_963930695.1	fLabBer1	GCA_963930695.1	Fishes	Labrus bergylta	ballan wrasse	56723
+fSymMel2	freeze_579	GCA_947650265.1	fSymMel2	GCA_947650265.1	Fishes	Symphodus melops	corkwing wrasse	171736
+fChoSch1	freeze_579	GCA_047301625.1	fChoSch1	GCA_047301625.1	Fishes	Choerodon schoenleinii	blackspot tuskfish	241275
+fCotGob3	freeze_579	GCA_900634415.1	fCotGob3	GCA_900634415.1	Fishes	Cottoperca gobio	channel bull blenny	56716
+fAcaLat1	freeze_579	GCA_904848185.1	fAcaLat1	GCA_904848185.1	Fishes	Acanthopagrus latus	yellowfin sea bream	8177
+fPhoGun1	freeze_579	GCA_910591455.2	fPhoGun1	GCA_910591455.2	Fishes	Pholis gunnellus	rock gunnel	56726
+fLycPai1	freeze_579	GCA_028022725.1	fLycPai1	GCA_028022725.1	Fishes	Lycodopsis pacificus	blackbelly eelpout	1772091
+fMelGel1.1	freeze_579	GCA_949748355.1	fMelGel1	GCA_949748355.1	Fishes	Melanostigma gelatinosum	limp eelpout	1091424
+fNotRos5.1	freeze_579	GCA_949606895.1	fNotRos5	GCA_949606895.1	Fishes	Notothenia rossii	marbled rockcod	101497
+fEutGur1	freeze_579	GCA_963514095.1	fEutGur1	GCA_963514095.1	Fishes	Eutrigla gurnardus	grey gurnard	426098
+fEpiMut1	freeze_579	GCA_048129235.1	fEpiMut1	GCA_048129235.1	Fishes	Epinephelus rankini	rankin cod	2930458
+fEpiLan1	freeze_579	GCA_041903045.1	fEpiLan1	GCA_041903045.1	Fishes	Epinephelus lanceolatus	giant grouper	310571
+fCheRos1	freeze_579	GCA_017976325.1	fCheRos1	GCA_017976325.1	Fishes	Chelmon rostratus	copperband butterflyfish	109905
+fChaTrf1	freeze_579	GCA_039877785.1	fChaTrf1	GCA_039877785.1	Fishes	Chaetodon trifascialis	chevron butterflyfish	109706
+fPriTyp1	freeze_579	GCA_045363895.1	fPriTyp1	GCA_045363895.1	Fishes	Pristipomoides typus	sharptooth jobfish	264210
+fSymNem1	freeze_579	GCA_048128725.1	fSymNem1	GCA_048128725.1	Fishes	Symphorus nematophorus	chinamanfish	396798
+fCaeTer1	freeze_579	GCA_048129055.1	fCaeTer1	GCA_048129055.1	Fishes	Caesio teres	yellow and blueback fusilier	1311420
+fSpaAur1	freeze_579	GCA_900880675.2	fSpaAur1	GCA_900880675.2	Fishes	Sparus aurata	gilthead seabream	8175
+fPagPag1	freeze_579	GCA_965226575.1	fPagPag1	GCA_965226575.1	Fishes	Pagrus pagrus	common seabream	8173
+fAcaSch1	freeze_579	GCA_041753875.1	fAcaSch1	GCA_041753875.1	Fishes	Acanthopagrus schlegelii	black porgy	72011
+fLetNeb1	freeze_579	GCA_045362495.1	fLetNeb1	GCA_045362495.1	Fishes	Lethrinus nebulosus	spangled emperor	182658
+fAntMac1	freeze_579	GCA_013358685.1	fAntMac1	GCA_013358685.2	Fishes	Antennarius maculatus	warty frogfish	882753
+fTakRub1	freeze_579	GCA_901000725.3	fTakRub1	GCA_901000725.3	Fishes	Takifugu rubripes	Japanese puffer (torafugu)	31033
+fPemKlu1	freeze_579	GCA_042242105.1	fPemKlu1	GCA_042242105.1	Fishes	Pempheris klunzingeri	rough bullseye	3127111
+fLatMac1	freeze_579	GCA_031216445.1	fLatMac1	GCA_031216445.1	Fishes	Lateolabrax maculatus	Chinese sea bass	315492
+fSphaOr1	freeze_579	GCA_902148855.1	fSphaOr1	GCA_902148855.1	Fishes	Sphaeramia orbicularis	orbiculate cardinalfish	375764
+fGouWil1	freeze_579	GCA_900634775.2	fGouWil1	GCA_900634775.2	Fishes	Gouania willdenowi	blunt-snouted clingfish	441366
+fEchVip8	freeze_579	GCA_963691815.1	fEchVip8	GCA_963691815.1	Fishes	Echiichthys vipera	lesser weever	94984
+fCycLum1	freeze_579	GCA_009769545.1	fCycLum1	GCA_009769545.1	Fishes	Cyclopterus lumpus	lumpfish	8103
+fSebUmb1	freeze_579	GCA_015220745.1	fSebUmb1	GCA_015220745.1	Fishes	Sebastes umbrosus	honeycomb rockfish	72105
+fSebFas1	freeze_579	GCA_043250625.1	fSebFas1	GCA_043250625.1	Fishes	Sebastes fasciatus	Acadian redfish	394691
+fTauBub2	freeze_579	GCA_910589615.1	fTauBub2	GCA_910589615.1	Fishes	Taurulus bubalis	long-spined sea scorpion	61643
+fSpiSpi1	freeze_579	GCA_048126635.1	fSpiSpi1	GCA_048126635.1	Fishes	Spinachia spinachia	sea stickleback	206126
+fPunPun2.1	freeze_579	GCA_949316345.1	fPunPun2	GCA_949316345.1	Fishes	Pungitius pungitius	ninespine stickleback	134920
+fgasAcu3	freeze_579	GCA_964276395.1	fGasAcu3	GCA_964276395.1	Fishes	Gasterosteus aculeatus	three-spined stickleback	69293
+fSynOce1	freeze_579	GCA_044231665.1	fNeoOce1	GCA_044231665.1	Fishes	Neosynchiropus ocellatus	ocellated dragonet	34785
+fSynPic1	freeze_579	GCA_044231675.1	fSynPic1	GCA_044231675.1	Fishes	Synchiropus picturatus	picturesque dragonet	586865
+sHydCol1	freeze_579	GCA_035084275.1	sHydCol1	GCA_035084275.1	Fishes	Hydrolagus colliei	spotted ratfish	7873
+sHetFra1	freeze_579	GCA_036365525.1	sHetFra1	GCA_036365525.1	Fishes	Heterodontus francisci	horn shark	7792
+sHemOce1	freeze_579	GCA_020745735.1	sHemOce1	GCA_020745735.1	Fishes	Hemiscyllium ocellatum	epaulette shark	170820
+sSteTig4	freeze_579	GCA_030684315.1	sSteTig4	GCA_030684315.1	Fishes	Stegostoma tigrinum	zebra shark	3053191
+sCarCar2	freeze_579	GCA_017639515.1	sCarCar2	GCA_017639515.1	Fishes	Carcharodon carcharias	great white shark	13397
+sCetMax3	freeze_579	GCA_964194155.1	sCetMax3	GCA_964194155.1	Fishes	Cetorhinus maximus	basking shark	57982
+sScyCan1	freeze_579	GCA_902713615.2	sScyCan1	GCA_902713615.2	Fishes	Scyliorhinus canicula	small-spotted catshark	7830
+sMusAst1	freeze_579	GCA_964213995.1	sMusAst1	GCA_964213995.1	Fishes	Mustelus asterias	starry smooth-hound shark	112232
+sHepPer1	freeze_579	GCA_035084215.1	sHepPer1	GCA_035084215.1	Fishes	Heptranchias perlo	sharpnose sevengill shark	212740
+sPriJap1	freeze_579	GCA_044704955.1	sPriJap1	GCA_044704955.1	Fishes	Pristiophorus japonicus	Japanese sawshark	55135
+sNarBan1	freeze_579	GCA_036971445.1	sNarBan1	GCA_036971445.1	Fishes	Narcine bancroftii	lesser electric ray	1343680
+sAmbRad1	freeze_579	GCA_010909765.2	sAmbRad1	GCA_010909765.2	Fishes	Amblyraja radiata	thorny skate	386614
+sRajBra1	freeze_579	GCA_963514005.1	sRajBra1	GCA_990024915.1	Fishes	Raja brachyura	blonde ray	223862
+sPriPec2	freeze_579	GCA_009764475.2	sPriPec2	GCA_009764475.2	Fishes	Pristis pectinata	smalltooth sawfish	685728
+sHypSab1	freeze_579	GCA_030144855.1	sHypSab1	GCA_030144855.1	Fishes	Hypanus sabinus	Atlantic stingray	79690
+sMobBir1	freeze_579	GCA_030028105.1	sMobBir1	GCA_030028105.1	Fishes	Mobula birostris	Atlantic manta ray	1983395
+fLatCha2	freeze_579	GCA_037176945.1	fLatCha2	GCA_037176945.1	Fishes	Latimeria chalumnae	African coelacanth	7897
+kxProAnne1	freeze_579	GCA_040939525.1	kxProAnne1	GCA_040939525.1	Fishes	Protopterus annectens	West African lungfish	7888
+kmMyxGlut1	freeze_579	GCA_964187855.1	kmMyxGlut1	GCA_964187855.1	Fishes	Myxine glutinosa	Atlantic hagfish	7769
+kPetMar2	freeze_579	GCA_048934315.1	kPetMar2	GCA_048934315.1	Fishes	Petromyzon marinus	sea lamprey	7757
+kcLamFluv1	freeze_579	GCA_964198595.1	kcLamFluv1	GCA_964198595.1	Fishes	Lampetra fluviatilis	European river lamprey	7748
+klBraLanc5	freeze_579	GCA_035083965.1	klBraLanc5	GCA_035083965.1	Invertebrates	Branchiostoma lanceolatum	European lancelet	7740
+iBraBel1	freeze_579	GCA_019207075.1	kaBraBel1	GCA_019207075.1	Invertebrates	Branchiostoma belcheri	belcher's lancelet	7741
+iBraFlo1	freeze_579	GCA_015852565.1	kaBraFlo1	GCA_015852565.1	Invertebrates	Branchiostoma floridae	Florida amphioxus	7739
+kaAplTurb1	freeze_579	GCA_918807975.1	kaAplTurb1	GCA_918807975.1	Invertebrates	Aplidium turbinatum	clonial sea squirt	2771288
+kaCorEumy4	freeze_579	GCA_963082875.1	kaCorEumy4	GCA_963082875.1	Invertebrates	Corella eumyota	Orange-tipped sea squirt	431183
+kaClaLepa1	freeze_579	GCA_947623445.1	kaClaLepa1	GCA_947623445.1	Invertebrates	Clavelina lepadiformis	light-bulb sea squirt	159417
+kaStyClav1	freeze_579	GCA_964204865.2	kaStyClav1	GCA_964204865.2	Invertebrates	Styela clava	leathery sea squirt	7725
+kaAscAspe10	freeze_579	GCA_963924565.1	kaAscAspe10	GCA_963924565.2	Invertebrates	Ascidiella aspersa	European sea squirt	201961
+kaAscMent1	freeze_579	GCA_947561715.1	kaAscMent1	GCA_947561715.1	Invertebrates	Ascidia mentula	pink sea squirt	38561
+kaTriClin1	freeze_579	GCA_963675345.1	kaTriClin1	GCA_963675345.2	Invertebrates	Trididemnum clinides	Trididemnum clinides	641091
+ktThaDemo2	freeze_579	GCA_965202585.1	ktThaDemo2	GCA_965202585.1	Invertebrates	Thalia democratica	Thalia democratica	34761
+eAstRub1	freeze_579	GCA_902459465.3	eAstRub1	GCA_902459465.3	Invertebrates	Asterias rubens	common starfish	7604
+keBalMisa1	freeze_579	GCA_040954625.2	AkeBalMisa1	GCA_040954625.2	Invertebrates	Balanoglossus misakiensis	tongue acorn worm	509136
+fXipGla1	publication_only		fXipGla1	GCA_016859285.1	Fishes	Xiphias gladius	swordfish	8245
+fPlaTei1	publication_only		fPlaTei1	GCA_061099485.1	Fishes	Platax teira	tiera batfish	75022
