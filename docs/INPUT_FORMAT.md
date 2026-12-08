@@ -118,6 +118,17 @@ time; every alias in that file resolves to the assembly's primary name.
 Without `--alias`, non-matching names are dropped at ingest, so it is
 effectively required on real assemblies.
 
+The build resolves a name only through the file given to `--alias`. The alias
+table of a UCSC hub for a GenBank accession sometimes has no `refseq` column,
+and a tool that ran on the RefSeq partner of the assembly writes RefSeq names
+(`NC_087264.1` for `CM026776.1`). `scripts/fetch_production_inputs.py` then
+reads the alias table of the partner and writes `<out>/chromAlias.txt`: the
+lines of the hub's table, followed by one line per added name (primary name,
+name in the partner). It adds a name only when a row of the partner's table
+pairs it, in the `genbank` and `refseq` columns, with a name the assembly
+has. Pass that file to `--alias`. See "Quickstart" in the README for the
+options.
+
 ## 5. Minimal valid example
 
 ```

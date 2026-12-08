@@ -262,7 +262,33 @@ python -m vgptrack.cli build \
 ```
 
 `--alias` is needed on a real assembly because the tools name sequences after
-different authorities. The run table columns are `tool_id`, `bed`, `version`,
+different authorities.
+
+The alias table of a UCSC hub does not always list both the GenBank and the
+RefSeq name of a sequence. On 8 December 2026 the tables of the hubs
+`GCA_015220805.1` and `GCA_036971445.1` had no `refseq` column, and the RM2
+2.0.8 files of both species are filed under the RefSeq partners,
+`GCF_015220805.1` and `GCF_036971445.1`. For such cases the fetch script uses
+the partner that NCBI pairs with the assembly (`--partner` sets it by hand,
+`--partner none` turns it off):
+
+- It fetches a GenomeArk product filed under the partner's accession when none
+  is filed under the assembly's. The row of `runs.tsv` then gives the partner
+  in `run_accession`, with a `same_sequences` statement.
+- When a BED holds names that `--sizes` and `--alias` do not know, the script
+  reads the partner's alias table from UCSC GenArk (`--partner-alias` gives
+  another file). It accepts a name only when a row of that table pairs it, in
+  the `genbank` and `refseq` columns, with a name the assembly has. It never
+  pairs names by position or by length, and it reads no other column.
+- It writes the accepted names to `<out>/chromAlias.txt`, after the lines of
+  `--alias`, and its log says so. Pass that file to `vgptrack build --alias`
+  in place of the hub's table. The script writes no such file when
+  `--sizes` and `--alias` resolve every name, and `vgptrack build` itself is
+  unchanged.
+- A run on the partner whose BED still holds an unknown name is left out of the
+  run table.
+
+The run table columns are `tool_id`, `bed`, `version`,
 `run_accession`, `source_url`, `source_checksum`, `converter` and
 `same_sequences`. A tool with no row is counted as not run.
 
@@ -423,6 +449,14 @@ added to `tracker/tracker_products.tsv` (see "Adding a tool or a product").
   IDs are both recognised.
 - A new assembly version gets a new file under the new accession. Do not
   replace the content of a file and keep the old name.
+- RM2 2.0.8 has one exception to running again. When every nuclear sequence
+  record of the new version is unchanged, copy the three files to names that
+  carry the new accession and add a row to `ported_runs.tsv` in the
+  `RepeatModeler-v2.0.8` directory. The tracker then reports the accession the
+  tools ran on, with the relation `ported`. When nuclear sequences changed,
+  move the earlier files to `superseded_assembly_versions/` in that directory
+  and run again. The tracker counts no file there as a deposit. See "Ported
+  runs and superseded versions" in [docs/TRACKER.md](docs/TRACKER.md).
 - A file named by ToLID carries no assembly version. The tracker reads such a
   file in full and compares its sequence IDs with the chromosomes of the
   reference. A chromosome without any call then looks the same as a chromosome
@@ -470,7 +504,8 @@ npm install --no-save jsdom && node tracker/test_tracker_page.js site
 ```
 
 The first command writes `site/index.html` and the tables. The second loads the
-page in jsdom and compares its counts with the tables (41 checks). To look at
+page in jsdom and compares its counts with the tables (43 checks, and one
+more when a ported RM2 .out is deposited). To look at
 the result, serve the folder and open <http://localhost:8000>:
 
 ```bash

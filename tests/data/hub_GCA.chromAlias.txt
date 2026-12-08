@@ -1,0 +1,4 @@
+# genbank	assembly	ncbi	ucsc
+CM1.1	SUPER_1	1	chr1
+CM2.1	SUPER_2	2	chr2
+JA3.1	scaffold_3	scaffold_3	chrUn_JA3v1

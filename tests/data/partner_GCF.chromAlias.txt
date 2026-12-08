@@ -1,0 +1,6 @@
+# refseq	assembly	genbank	ncbi	ucsc
+NC_1.1	SUPER_1	CM1.1	1	chr1
+NC_2.1	SUPER_2	CM2.1	2	chr2
+NW_3.1	scaffold_3	JA3.1	scaffold_3	chrUn_NW_3v1
+NW_9.1	scaffold_9	JA9.1	scaffold_9	chrUn_NW_9v1
+NC_7.1	MT		MT	chrM
