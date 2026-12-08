@@ -1,6 +1,6 @@
 # GenomeArk deposition tracker for VGP repeat annotations
 
-Design note, version 7, 7 December 2026 (the figures of the freeze-table and most-used references come from the snapshot of 2026-11-30T18:56:47Z, those of the view without a reference from 1 December 2026, and those of the five references from 7 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version. Version 5 added the re-run lists by tool. Version 6 added the publication table as a third reference. Version 7 brings the references to five (publication table, Shujun's table, Clement's table, most used version, served by UCSC), makes the publication table the default, adds the two species that only the publication table has as rows of their own, and adds the References tab.
+Design note, version 7, 7 December 2026 (the figures of the freeze-table and most-used references come from the snapshot of 2026-11-30T18:56:47Z, those of the view without a reference from 1 December 2026, and those of the five references from 7 December 2026). Version 3 added a second reference assembly (the version used by most tools) next to the accession of the freeze table. Version 4 adds a view without a reference, in which cells are coloured by collection (GenBank, RefSeq, ToLID) and shaded by version. Version 5 added the re-run lists by tool. Version 6 added the publication table as a third reference. Version 7 brings the references to five (publication table, Shujun's table, Clement's table, most used version, served by UCSC), makes the publication table the default, adds the two species that only the publication table has as rows of their own, and adds the References tab. Since 8 December 2026 the builder reads the manifest of ported RepeatModeler2 runs and skips the directory of superseded assembly versions (see "Ported runs and superseded versions"). The figures of this note predate the first ported run.
 
 ## Purpose
 
@@ -128,6 +128,42 @@ An annotation is usable when it can be compiled into the summary track across th
 The comparison reads the NCBI sequence records of both assemblies. A record with the same accession.version and length in both is the same sequence. Sequences that differ are also checked for a same-length counterpart under another accession; this is reported as a separate figure and does not change the status.
 
 Two further checks read the files themselves. For accession-named annotation files, the first and last 64 kb are read and the sequence IDs are looked up in the freeze assembly and its twin (a spot check). ToLID-named files (NGSEP) are read in full, because the name carries no assembly version.
+
+## Ported runs and superseded versions
+
+NCBI sometimes gives an assembly a new version in which every nuclear sequence record is unchanged. The RepeatModeler2 2.0.8 files name sequences by INSDC accession only, so the files of the earlier version are valid for the new one. The depositors do not run the tools again. They copy the three files (`fasta/<accession>-families.fa`, `stk/<accession>-families.stk`, `RepeatMasker/<accession>.fa.out`) on GenomeArk to names that carry the new accession. We call this a ported run.
+
+After a port, the file name gives the new accession and the tools ran on the earlier one. The depositors record the earlier one in a manifest:
+
+`downstream_analyses/repeats/systematic_annotations/RepeatModeler-v2.0.8/ported_runs.tsv`
+
+The manifest is a UTF-8 TSV with one header line and one row per ported assembly. Lines that start with `#` are comments, and the readers ignore columns they do not know.
+
+| Column | Content |
+|---|---|
+| `assembly_id` | Assembly ID of the freeze table |
+| `accession` | The accession in the names of the three files |
+| `run_accession` | The accession RepeatModeler2 and RepeatMasker ran on |
+| `basis` | `identical_nuclear_records`, or `organelle_only` when the nuclear records are identical and organelle records differ |
+| `evidence_date`, `ported_on` | Two dates. The builder copies them to `tracker_data.json` and makes no other use of them |
+
+On 8 December 2026 the manifest held one row: bAcaChl1, `GCA_016904835.3` from `GCA_016904835.2`. A build of that day reported the RM2 .out and the RM2 library named `GCA_016904835.3` as run on `GCA_016904835.2`, with the relation `ported`. They were equivalent under the publication table, Clement's table and UCSC, and partial under Shujun's table and the most used version. The files named `GCA_016904835.2` were still on GenomeArk, so bAcaChl1 had two RM2 deposits on that day. The same build with no manifest reported the new files as run on `GCA_016904835.3`, direct under the publication table. No file was under `superseded_assembly_versions/`.
+
+The builder reads the manifest at each build. `--ported-runs` takes another URL or a local file. For an RM2 library or RM2 .out whose file name carries an `accession` of the manifest:
+
+- `run_on` in the tables, and "Run on" in the detail panel, give `run_accession`.
+- `relation` is `ported`.
+- The builder compares `run_accession` with the reference accession, as for any other deposit. Under the reference that names the new accession the status is equivalent and the file is usable. A ported file never gets the status direct, also under a reference that names `run_accession` itself: there it is equivalent.
+- The note starts with the two accessions, the basis and the name of the manifest.
+- `version_mismatches.tsv` and the mismatch tab leave out a ported run whose `run_accession` is the reference accession.
+
+The builder does not take the `basis` column on trust. It compares the NCBI sequence records of the two accessions of each row that names a deposit. If the nuclear records differ, or NCBI returns no records, it writes a warning in the build log and in the note of the deposit. The status depends on the NCBI records only.
+
+When the manifest does not exist (HTTP 403 or 404), the builder writes that in its log and treats no run as ported. Any other error while reading it stops the build, because a build without the manifest would report every ported file as run on the accession in its name. A row is skipped, with a line in the log, when one of its two accessions has no version, when the two are the same, or when the `accession` already has a row.
+
+When the nuclear sequences do change in the new version, the depositors move the earlier run to `RepeatModeler-v2.0.8/superseded_assembly_versions/{fasta,stk,RepeatMasker}/` and run the tools again. The builder counts no file under a directory named `superseded_assembly_versions` as a deposit. The product patterns of `tracker_products.tsv` already fail to match these paths, and `classify_keys()` also skips them before it tries the patterns. The build log and the Definitions tab give the number of such files. The page does not list them. After the move, the change log shows the earlier file as removed.
+
+`scripts/fetch_production_inputs.py` reads the same manifest with its own copy of the reader (`--ported-runs`). When the build accession is an `accession` of the manifest, the `rm2` row of `runs.tsv` gets `run_accession` in the column of that name and a `same_sequences` statement that cites the manifest. The script writes the statement only when every sequence name of the converted BED is a sequence of the build assembly, the rule it already applies to a product named by ToLID. Otherwise it leaves RM2 out of the run table. `vgptrack build` accepts a row whose `run_accession` is not the build assembly only with that statement.
 
 ## Tables copied from spreadsheets
 
@@ -295,7 +331,7 @@ A new tool or product is one new row in `tracker_products.tsv`.
 
 ## Limits
 
-- The page was checked with jsdom (41 checks, including agreement of the page counts with the TSV tables under the five references and in the view without a reference, agreement of the References tab with `reference_accessions.tsv`, agreement of the re-run lists with `rerun_lists.tsv`, the separate block of the publication-only species, and rendering from a non-bucket origin). It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried. The re-run tab, the References tab and the publication-only block were viewed at desktop width only.
+- The page was checked with jsdom (41 checks, including agreement of the page counts with the TSV tables under the five references and in the view without a reference, agreement of the References tab with `reference_accessions.tsv`, agreement of the re-run lists with `rerun_lists.tsv`, the separate block of the publication-only species, and rendering from a non-bucket origin). Three checks on ported runs were added on 8 December 2026 and ran only against a four-species test page. We did not run the page checks against a full build after this change. It was also viewed in one browser (Chromium) at desktop and phone widths; other browsers were not tried. The re-run tab, the References tab and the publication-only block were viewed at desktop width only.
 - The page file grew from 6.1 MB to 9.4 MB with five references, because the builder stores the status of every deposit once per distinct reference accession.
 - The UCSC reference depends on which accessions the other four references give, since the candidates come from their revision histories.
 - The view without a reference still depends on the freeze table to decide which accessions belong to one assembly.
