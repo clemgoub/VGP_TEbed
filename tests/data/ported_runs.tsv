@@ -1,0 +1,5 @@
+# Fixture for tests/test_ported_runs.py, in the format of ported_runs.tsv on GenomeArk.
+# The last column is not part of the format: readers must ignore it.
+assembly_id	accession	run_accession	basis	evidence_date	ported_on	comment
+bAcaChl1	GCA_016904835.3	GCA_016904835.2	identical_nuclear_records	2026-12-07	2026-12-08	fixture
+mSacBil1	GCA_036850765.2	GCA_036850765.1	organelle_only	2026-12-07	2026-12-08	fixture

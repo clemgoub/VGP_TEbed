@@ -78,6 +78,22 @@ ok(d.querySelectorAll('#grid thead th.p').length > ncol0, 'library columns appea
 const cell = d.querySelector('#grid td.c:not(.absent)'); cell.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
 ok(d.querySelector('#drawer').classList.contains('on') && d.querySelectorAll('#drawer .rec').length >= 2, 'clicking a cell opens the detail panel');
 ok(d.querySelectorAll('#drawer #dref dt').length === refs.length + 1 && /selected reference/.test(d.querySelector('#dref').textContent), 'the detail panel lists the accession of every reference and of the Cactus alignment');
+// ported runs: run_on is the accession of the run, not the one in the file name, and the page says so
+{
+  const ported = statusAll.filter(r => r.relation === 'ported'), inName = r => (r.url.split('/').pop().match(/GC[AF]_\d{9}\.\d+/) || [])[0];
+  const bad = ported.filter(r => r.status === 'direct' || r.tool !== 'rm2' || inName(r) === r.run_on || !/ported_runs\.tsv/.test(r.note));
+  ok(bad.length === 0, 'ported runs: each of the ' + ported.length + ' rows with the relation "ported" is an RM2 file that is not direct, gives another run accession than its file name and cites the manifest ' + bad.slice(0, 3).map(r => r.reference + '/' + r.assembly_id).join(', '));
+  ok(/ported_runs\.tsv/.test((d.querySelector('#portdef') || {}).textContent || ''), 'ported runs: the Definitions tab describes them');
+  const p = ported.find(r => r.product === 'rm2_out' && inFreeze(r));
+  if (p) {
+    setRef(p.reference); ev('#q', 'input', p.assembly_id);
+    const tr = [...d.querySelectorAll(ROWS)].find(x => x.cells[0].textContent === p.assembly_id);
+    tr.querySelector('td.c[data-p=rm2_out]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+    const t = d.querySelector('#drawer').textContent;
+    ok(t.includes(p.run_on) && /ported run/.test(t), 'ported runs: the detail panel of ' + p.assembly_id + ' gives the run accession ' + p.run_on + ' and names the port');
+    ev('#q', 'input', ''); setRef('freeze_table');
+  } else console.log('SKIP ported runs: this build has no ported RM2 .out, so the detail panel was not checked');
+}
 // References tab against reference_accessions.tsv and deposition_status.tsv
 {
   const F = refacc.filter(inFreeze), bad = [];

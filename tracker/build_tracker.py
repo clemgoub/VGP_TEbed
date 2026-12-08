@@ -7,11 +7,12 @@ Standard library only. Sources, all public and anonymous:
   - NCBI Datasets v2       dataset_report, revision_history, sequence_reports, sequence_assemblies
   - NCBI genomes FTP       *_assembly_report.txt, when Datasets returns no sequence records
   - UCSC                   UCSC_GI.assemblyHubList.txt (GenArk hubs) and the list of native databases
+  - Ported runs            ported_runs.tsv next to the RepeatModeler-v2.0.8 products on GenomeArk, when it exists
 
 The references are defined in tracker_references.tsv. Two of them come from spreadsheets and are read from the
 copies in this directory (publication_table.tsv, shujun_table.tsv).
 
-Usage:  python build_tracker.py --out out --cache cache [--previous out/snapshot_listing.tsv]
+Usage:  python build_tracker.py --out out --cache cache [--previous out/snapshot_listing.tsv] [--ported-runs FILE_OR_URL]
 """
 import argparse, csv, datetime as dt, io, json, os, re, sys, threading, time, zlib
 import urllib.error, urllib.parse, urllib.request
@@ -22,6 +23,10 @@ from concurrent.futures import ThreadPoolExecutor
 BUCKET = 'https://genomeark.s3.amazonaws.com/'
 ROOT = 'downstream_analyses/repeats/'
 FREEZE_KEY = ROOT + 'systematic_annotations/RepeatModeler-v2.0.8/VGP_freeze1.3_04-20-26.csv'
+PORTED_URL = BUCKET + ROOT + 'systematic_annotations/RepeatModeler-v2.0.8/ported_runs.tsv'
+PORTED_TOOL = 'rm2'                    # the manifest covers the products of this tool (library and RepeatMasker output)
+PORTED_BASES = ('identical_nuclear_records', 'organelle_only')
+SUPERSEDED_DIR = 'superseded_assembly_versions'      # holds runs made on a replaced version; classify_keys() skips it
 NCBI = 'https://api.ncbi.nlm.nih.gov/datasets/v2/genome/'
 NCBI_FTP = 'https://ftp.ncbi.nlm.nih.gov/genomes/all/'
 UCSC_GENARK = 'https://hgdownload.soe.ucsc.edu/hubs/UCSC_GI.assemblyHubList.txt'
@@ -183,10 +188,17 @@ def load_products(path):
     return prods
 
 
+def is_superseded(key):
+    return SUPERSEDED_DIR in key.split('/')[:-1]
+
+
 def classify_keys(listing, products):
-    """-> deposits[(product_id, run_id)] = [objects]; run_id is the accession or ToLID in the file name."""
+    """-> deposits[(product_id, run_id)] = [objects]; run_id is the accession or ToLID in the file name.
+    A file under a superseded_assembly_versions/ directory is skipped even when its name matches a product."""
     dep = defaultdict(list)
     for o in listing:
+        if is_superseded(o['key']):
+            continue
         rel = o['key'][len(ROOT):]
         for p in products:
             m = p['re'].match(rel)
@@ -194,6 +206,42 @@ def classify_keys(listing, products):
                 dep[(p['product_id'], m.group(p['id_type']))].append(o)
                 break
     return dep
+
+
+def load_ported(source, log=print):
+    """The manifest of ported runs -> {accession in the file names: row}. `source` is a URL or a local path.
+
+    For a ported run the tools ran on `run_accession`. The depositor then copied the files to names that
+    carry `accession`, a later version with the same nuclear sequence records, and did not run the tools
+    again. The accession of the run is therefore in this table and no longer in the file names. When the
+    manifest does not exist (HTTP 403 or 404, or no file at the path), no run is ported. Lines that start
+    with '#' are comments, and build() ignores the columns it does not know.
+    scripts/fetch_production_inputs.py reads the same file with its own copy of this function.
+    """
+    try:
+        if re.match(r'https?://', source):
+            txt = http_get(source).decode('utf-8-sig')
+        else:
+            with open(source, encoding='utf-8-sig') as f:
+                txt = f.read()
+    except (urllib.error.HTTPError, FileNotFoundError) as e:
+        if isinstance(e, urllib.error.HTTPError) and e.code not in (403, 404):
+            raise
+        log('no manifest of ported runs at %s (%s): no run is treated as ported' % (
+            source, 'HTTP %d' % e.code if isinstance(e, urllib.error.HTTPError) else 'no such file'))
+        return {}
+    ported = {}
+    for r in csv.DictReader((ln for ln in txt.splitlines() if ln.strip() and not ln.startswith('#')), delimiter='\t'):
+        r = {k.strip(): (v or '').strip() for k, v in r.items() if k}
+        acc, run = r.get('accession', ''), r.get('run_accession', '')
+        if not ACC_RE.match(acc) or not ACC_RE.match(run) or acc == run or acc in ported:
+            log('  ported runs: row skipped (accession %r, run_accession %r): two different accessions are needed, once per accession' % (acc, run))
+            continue
+        if r.get('basis') not in PORTED_BASES:
+            log('  ported runs: %s has the basis %r, which is not one of %s' % (acc, r.get('basis'), ', '.join(PORTED_BASES)))
+        ported[acc] = {k: r.get(k, '') for k in ('assembly_id', 'accession', 'run_accession', 'basis', 'evidence_date', 'ported_on')}
+    log('ported runs: %d accession(s) in %s' % (len(ported), source))
+    return ported
 
 
 # ----------------------------------------------------------------- NCBI (cached)
@@ -503,7 +551,7 @@ def id_style(ids):
 
 
 # ----------------------------------------------------------------- build
-def build(out, cache, products_path, previous=None, content_check=True, log=print, references_path=None):
+def build(out, cache, products_path, previous=None, content_check=True, log=print, references_path=None, ported_source=PORTED_URL):
     today = dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     products = load_products(products_path)
     P = {p['product_id']: p for p in products}
@@ -515,7 +563,14 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
     freeze = read_freeze()
     n_freeze = len(freeze)
     deposits = classify_keys(listing, products)
-    log('  %d objects, %d deposits, %d freeze assemblies' % (len(listing), len(deposits), n_freeze))
+    n_superseded = sum(1 for o in listing if is_superseded(o['key']))
+    log('  %d objects, %d deposits, %d freeze assemblies; %d object(s) under %s/ are not counted' % (
+        len(listing), len(deposits), n_freeze, n_superseded, SUPERSEDED_DIR))
+    ported = load_ported(ported_source, log)
+
+    def run_acc_of(pid, rid):
+        """The accession a tool ran on: the one in the file name, or for a ported run the one in the manifest."""
+        return ported[rid]['run_accession'] if P[pid]['tool'] == PORTED_TOOL and rid in ported else rid
     ncbi = Ncbi(cache)
 
     # --- rows of the page: the freeze assemblies, then the species that only a table has (acc is None for them)
@@ -623,7 +678,8 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
             i = acc2sp.get(rid)
             if i is None:
                 i = species_of_report(urep[rid])
-            resolved[(pid, rid)] = (i, 'by_accession', rid) if i is not None else (None, 'not_in_freeze', rid)
+            ra = run_acc_of(pid, rid)
+            resolved[(pid, rid)] = (i, 'by_accession', ra) if i is not None else (None, 'not_in_freeze', ra)
         else:                                   # named by ToLID: the assembly version is not in the file name
             i = id2sp.get(rid, id2sp.get(rid.lower(), id2sp.get(re.sub(r'\.\d+$', '', rid).lower())))
             if i is not None:
@@ -670,6 +726,19 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
             elif a not in g:
                 g.append(a)
         return groups
+
+    # --- ported runs: the note of each deposit, with a warning when the NCBI sequence records contradict the manifest
+    port_note = {}                                # accession in the file names -> sentence
+    for acc in sorted({rid for (pid, rid), (i, rel, ra) in resolved.items() if ra != rid and P[pid]['id_type'] == 'acc'}):
+        m = ported[acc]
+        port_note[acc] = 'Ported run: the tool ran on %s, and the depositor copied the files to the name %s without a new run (ported_runs.tsv, basis %s).' % (
+            m['run_accession'], acc, m['basis'] or 'not given')
+        if not one_version(acc, m['run_accession']):
+            c = cmp_pair(acc, m['run_accession'])
+            port_note[acc] += ' The NCBI sequence records %s.' % (
+                'show different nuclear sequences in the two accessions (%s)' % c['class'] if c else 'of the two accessions could not be compared')
+            log('  ported runs: WARNING %s and %s: NCBI %s' % (acc, m['run_accession'], 'gives different nuclear sequence records (%s)' % c['class'] if c else 'sequence records could not be compared'))
+    log('  ported runs: %d of %d manifest accession(s) name a current %s deposit' % (len(port_note), len(ported), PORTED_TOOL))
 
     # --- content of the annotation files
     sniffed = {}
@@ -753,12 +822,15 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
                 if sn.get('header_version'):
                     rec['header_version'] = sn['header_version']
             if p['id_type'] == 'acc':
-                rec['run_acc'], rec['relation'] = rid, relation_of(rid, ref)
+                ra = resolved[(pid, rid)][2]         # the manifest accession for a ported run, which never gets 'exact'
+                rec['run_acc'], rec['relation'] = ra, relation_of(rid, ref) if ra == rid else 'ported'
                 if rec['relation'] != 'exact':
-                    rec['cmp'] = cmp_pair(ref['acc'], rid)
+                    rec['cmp'] = cmp_pair(ref['acc'], ra)
                     if rec['cmp'] and rec['cmp']['class'] == 'freeze_subset':
                         rec['extra'] = rec['cmp']['dropped_nseq']
                 rec['verdict'], rec['why'] = verdict(rec['relation'], rec.get('cmp'), p['kind'])
+                if ra != rid:
+                    rec['ported'], rec['why'] = ported[rid], port_note[rid] + ' ' + rec['why']
             else:
                 info = tol.get((p['tool'], rid))
                 pre = 'File named by ToLID. ' + ('' if p['content'] != 'none' else 'Assembly taken from the annotation file of the same run. ')
@@ -1072,6 +1144,8 @@ def build(out, cache, products_path, previous=None, content_check=True, log=prin
             'freeze_set': FREEZE_SET, 'n_freeze': n_freeze, 'set_labels': set_labels, 'ucsc': ucsc_meta,
             'products': [{k: p[k] for k in ('product_id', 'short', 'tool', 'tool_label', 'version', 'kind', 'tier', 'id_type', 'content')} for p in products],
             'species': species, 'orphans': orphans, 'changes': changes,
+            'ported': {'source': ported_source, 'n_manifest': len(ported), 'n_applied': len(port_note)},
+            'superseded_dir': SUPERSEDED_DIR, 'n_superseded': n_superseded,
             'previous': prev_label}
 
 
@@ -1103,6 +1177,8 @@ def mismatch_rows(data, reference):
             for r in recs:
                 if P[pid]['tier'] == 'legacy' or r['relation'] == 'exact':
                     continue
+                if r['relation'] == 'ported' and r['run_acc'] == s['acc']:
+                    continue                     # ported run that the tool made on the reference accession
                 if r['relation'] in ('same_id', 'other_id') and (r['verdict'] == 'direct' or (r['verdict'] == 'incomplete' and not r['idcount'][5])):
                     continue                     # ToLID-named file on the reference accession, no sign of another version
                 d = pairs.setdefault((s['id'], r['run_acc'] or r['run_id']), {'s': s, 'r': r, 'products': []})
@@ -1285,10 +1361,12 @@ def main():
     ap.add_argument('--references', default=os.path.join(here, 'tracker_references.tsv'),
                     help='reference definitions; the tables they name are read from the same directory')
     ap.add_argument('--previous', help='snapshot_listing.tsv of the previous build, for the change log')
+    ap.add_argument('--ported-runs', default=PORTED_URL,
+                    help='manifest of ported RepeatModeler2 runs, URL or local file (default: ported_runs.tsv on GenomeArk)')
     ap.add_argument('--no-content-check', action='store_true', help='do not read the annotation files')
     a = ap.parse_args()
     data = build(a.out, a.cache, a.products, a.previous, not a.no_content_check, log=lambda m: print(m, file=sys.stderr, flush=True),
-                 references_path=a.references)
+                 references_path=a.references, ported_source=a.ported_runs)
     with open(os.path.join(a.out, 'tracker_data.json'), 'w') as f:
         json.dump(data, f, separators=(',', ':'))
     write_tables(data, a.out)
