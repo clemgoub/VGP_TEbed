@@ -290,6 +290,32 @@ def test_a_run_on_the_partner_is_fetched_and_its_names_resolve(tmp_path, monkeyp
         assert merged.read_text().startswith(fh.read())
 
 
+def test_alias_in_the_output_directory_keeps_its_lines(tmp_path, monkeypatch):
+    from vgptrack import ingest
+    out = tmp_path / "prod"
+    out.mkdir()
+    own = out / "chromAlias.txt"                     # --alias is the file the script writes
+    with open(HUB_ALIAS) as fh:
+        hub = fh.read()
+    own.write_text(hub)
+    extra = ["--alias", str(own), "--partner", "GCF_000000005.1", "--partner-alias", PARTNER_ALIAS]
+    run_fetch(tmp_path, monkeypatch, "GCA_000000005.1", ["NC_1.1", "NW_3.1", "CM2.1"],
+              str(tmp_path / "absent.tsv"), found_under="GCF_000000005.1", extra=extra)
+    first = own.read_text()
+    assert first.startswith(hub)                     # the assembly's own lines are still there
+    alias = ingest.load_chrom_alias(str(own))
+    assert (alias["NC_1.1"], alias["NW_3.1"], alias["chr2"]) == ("CM1.1", "JA3.1", "CM2.1")
+    assert not (out / "chromAlias.txt.tmp").exists()
+
+
+def test_strip_added_names_removes_only_the_appended_block():
+    hub = "CM1.1\tchr1\n# a comment of the hub\nCM2.1\tchr2\n"
+    added = f"# 2 name(s) {fetch.ADDED_MARK} from the alias table of X (y): a, b\nCM1.1\tNC_1.1\n"
+    assert fetch.strip_added_names(hub + added) == hub
+    assert fetch.strip_added_names(hub) == hub
+    assert fetch.strip_added_names("") == ""
+
+
 def test_a_partner_name_that_the_hub_lacks_leaves_the_run_out(tmp_path, monkeypatch):
     rows = run_fetch(tmp_path, monkeypatch, "GCA_000000005.1", ["NC_1.1", "NW_9.1"],
                      str(tmp_path / "absent.tsv"), found_under="GCF_000000005.1",
