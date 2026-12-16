@@ -9,6 +9,44 @@ The configuration and the file names refer to this tool by the id `ltrdenovo`.
 Supplied locally as a native GFF3 (`GCA_951799975.1_LTRDeNovo.gff.gz`, 81 KB),
 not yet on GenomeArk. `source=NGSEP` on every feature line.
 
+## Production input: the GenomeArk file, filtered to the assembly
+
+`scripts/fetch_production_inputs.py` downloads
+`systematic_annotations/NGSEPLTRSv511/<ToLID>_NGSEPLTRS.gff` from GenomeArk.
+The file name carries a ToLID and no accession, and most files hold sequences
+of the assembly together with sequences of another accession. After the
+conversion to BED the script applies the rule of the deposition tracker for a
+file named by ToLID ([TRACKER.md](TRACKER.md), status table):
+
+1. A sequence name counts as a sequence of the assembly when `--sizes`,
+   `--alias` or the alias table of the GenBank/RefSeq partner knows it.
+2. The script reads the chromosomes of the assembly from the NCBI sequence
+   report: the sequences with the role `assembled-molecule` that are not
+   organelles. `--chromosomes` gives them in a local file, one per line.
+3. When every chromosome has at least one row, the script drops the rows on
+   other sequences, writes the filtered BED and adds the row to `runs.tsv`.
+   The `same_sequences` column gives the counts, for example on the goby:
+   `kept 3,975 rows on 72 sequences of GCA_951799975.1; dropped 3,309 rows on
+   1,346 sequence names that are not in it; all 24 chromosomes have rows`.
+4. When a chromosome has no row, the script leaves NGSEP out of the run table
+   and its log gives the number of chromosomes with rows. We cannot tell from
+   the file whether NGSEP ran on that chromosome and made no call, or did not
+   run on it. One chromosome without a row is enough to leave the file out.
+5. NGSEP is also left out when the file holds no sequence of the assembly,
+   when the chromosomes cannot be read, or when a chromosome is in neither
+   `--sizes` nor the alias tables.
+
+The script writes the dropped sequence names and their row counts to
+`<out>/ltrdenovo.dropped_sequences.tsv`. That file is written each time the
+rule is applied, including when NGSEP is left out.
+
+The ToLID is the one in the file name. For the zebra finch `GCA_048771995.1`
+the file is `bTaeGut1_NGSEPLTRS.gff`, and the tracker lists the assembly as
+`bTaeGut7`.
+
+The sections that follow describe the local file named under "Source", not
+the GenomeArk file.
+
 ## Feature selection — the load-bearing decision
 
 The GFF3 describes each insertion at two nested levels, plus sub-parts for

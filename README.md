@@ -127,9 +127,12 @@ downloads every input from GenomeArk, or from the assembly's UCSC GenArk track
 set for TRF and WM+SDust, and converts it to BED16, so the build reads no
 local input file.
 
-We left NGSEP out of the goby build. In its GenomeArk file, 3,309 of 7,284
-rows sit on sequences of another accession, and we do not yet know whether the
-run held every sequence of `GCA_951799975.1`.
+The three builds have no NGSEP track. In the goby's GenomeArk file, 3,309 of
+7,284 rows sit on sequences that are not in `GCA_951799975.1`, and the fetch
+script of that date left out a file with such rows. Since 16 December 2026 the
+script drops those rows and keeps the file when every chromosome of the
+assembly has a row (see the Quickstart). We have not rebuilt any assembly with
+NGSEP.
 
 All three `core_required` tools ran on the goby, and so did three extension
 tools, so the build wrote a Core and a Complete summary:
@@ -287,6 +290,15 @@ the partner that NCBI pairs with the assembly (`--partner` sets it by hand,
   unchanged.
 - A run on the partner whose BED still holds an unknown name is left out of the
   run table.
+
+The NGSEP file is named by ToLID (`--tolid`) and often holds sequences of
+another accession beside those of the assembly. The script drops the rows on
+those sequences and writes their names to
+`<out>/ltrdenovo.dropped_sequences.tsv`. It uses the file only when every
+chromosome of the assembly has at least one row, and leaves NGSEP out
+otherwise. The chromosomes come from the NCBI sequence report of the assembly;
+`--chromosomes` reads them from a local file. [docs/LTRDENOVO.md](docs/LTRDENOVO.md)
+gives the rule in full.
 
 The run table columns are `tool_id`, `bed`, `version`,
 `run_accession`, `source_url`, `source_checksum`, `converter` and

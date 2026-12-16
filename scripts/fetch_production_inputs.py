@@ -39,6 +39,16 @@ It writes the accepted names to <out>/chromAlias.txt, after the lines of
 --alias. Pass that file to `vgptrack build --alias`. The file is written only
 when a name was accepted.
 
+The NGSEP file is named by ToLID and often holds, beside the sequences of the
+assembly, sequences of another accession. The script keeps the rows on
+sequences of the assembly and drops the others, on one condition: every
+chromosome of the assembly has at least one row. When a chromosome has none,
+the file does not show whether NGSEP ran on it and made no call or did not
+run on it, so the script leaves NGSEP out. This is the rule of the deposition tracker for a file named by
+ToLID (docs/TRACKER.md, status table). The chromosomes come from the NCBI
+sequence report of the assembly, or from --chromosomes. The script writes the
+dropped names to <out>/ltrdenovo.dropped_sequences.tsv.
+
 `vgptrack build --runs <out>/runs.tsv` reads the table. This script is meant
 to be the only writer of run tables for production builds: the build checks
 the declared source of every input, and cannot check that a BED was
@@ -57,6 +67,7 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -99,6 +110,11 @@ PRODUCTS = [
     dict(tool="windowmasker", repo="genark", version="NA", named_by="acc",
          find=r"\.windowMasker\.bb$", convert="windowmasker"),
 ]
+
+# Molecule types that NCBI gives to organelle sequences. A chromosome is a
+# sequence with the role `assembled-molecule` that is not one of these
+# (tracker/build_tracker.py uses the same definition).
+ORGANELLE = ("Mitochondrion", "Chloroplast", "Apicoplast", "Plastid", "Kinetoplast")
 
 RUN_COLS = ["tool_id", "bed", "version", "run_accession", "source_url",
             "source_checksum", "converter", "same_sequences"]
@@ -180,6 +196,46 @@ def paired_accession(acc):
     rep = next((x for x in reports if x.get("accession") == acc), {})
     return (rep.get("paired_accession")
             or (rep.get("assembly_info", {}).get("paired_assembly") or {}).get("accession"))
+
+
+def chromosome_names(acc, source=None):
+    """The chromosomes of *acc*, one tuple of names per chromosome, or None
+    when they cannot be read.
+
+    *source* is a local file with one chromosome per line; a line can give
+    several names of the same chromosome, separated by tabs. Without it the
+    script reads the NCBI sequence report of *acc* and keeps the sequences
+    with the role `assembled-molecule` that are not organelles. Each tuple
+    then holds the GenBank and the RefSeq name."""
+    if source:
+        try:
+            with open(source) as fh:
+                rows = [tuple(x for x in l.rstrip("\n").split("\t") if x)
+                        for l in fh if l.strip() and not l.startswith("#")]
+        except FileNotFoundError:
+            log(f"chromosomes of {acc}: no file {source}")
+            return None
+        return [r for r in rows if r] or None
+    out, token = [], None
+    try:
+        while True:
+            url = NCBI + acc + "/sequence_reports?page_size=1000" + (
+                "&page_token=" + urllib.parse.quote(token) if token else "")
+            with http(url) as r:
+                page = json.load(r)
+            for rec in page.get("reports", []):
+                if (rec.get("role") == "assembled-molecule"
+                        and rec.get("assigned_molecule_location_type") not in ORGANELLE
+                        and rec.get("chr_name") != "MT"):
+                    out.append(tuple(x for x in (rec.get("genbank_accession"),
+                                                 rec.get("refseq_accession")) if x))
+            token = page.get("next_page_token")
+            if not token:
+                break
+    except (urllib.error.URLError, ValueError) as e:
+        log(f"chromosomes of {acc}: NCBI sequence report failed ({e})")
+        return None
+    return out or None
 
 
 def read_text(source):
@@ -350,13 +406,57 @@ def sequence_statement(bed, names, acc):
     return ""
 
 
+def filter_counts(bed, names, chroms):
+    """What a file named by ToLID holds, against the assembly.
+
+    *names* maps every known sequence name to the primary name of the
+    assembly; *chroms* is the result of chromosome_names(). Returns a dict:
+    rows and names kept and dropped (`dropped` maps a name to its row count),
+    the number of chromosomes with a row, their total, and the chromosomes
+    that neither chrom.sizes nor the alias tables know (`unplaced`)."""
+    rows = {}
+    with open(bed) as fh:
+        for line in fh:
+            if line.strip() and not line.startswith("#"):
+                n = line.split("\t", 1)[0]
+                rows[n] = rows.get(n, 0) + 1
+    kept = {n: c for n, c in rows.items() if n in names}
+    dropped = {n: c for n, c in rows.items() if n not in names}
+    primaries = [next((names[x] for x in c if x in names), None) for c in chroms]
+    present = {names[n] for n in kept}
+    return {"kept_rows": sum(kept.values()), "kept_names": len(kept),
+            "dropped_rows": sum(dropped.values()), "dropped": dropped,
+            "chr_with_rows": sum(1 for p in primaries if p in present),
+            "chr_total": len(chroms),
+            "unplaced": [c[0] for c, p in zip(chroms, primaries) if p is None]}
+
+
+def drop_other_sequences(bed, names):
+    """Rewrite *bed* with only the rows on sequences of the assembly."""
+    with open(bed) as fi, open(bed + ".part", "w") as fo:
+        fo.writelines(l for l in fi if l.startswith("#") or not l.strip()
+                      or l.split("\t", 1)[0] in names)
+    os.replace(bed + ".part", bed)
+
+
+def filter_statement(c, acc):
+    """The same_sequences statement of a filtered file, from filter_counts()."""
+    dropped = (f"dropped {c['dropped_rows']:,} rows on {len(c['dropped']):,} "
+               f"sequence names that are not in it" if c["dropped"]
+               else "no row dropped")
+    return (f"kept {c['kept_rows']:,} rows on {c['kept_names']:,} sequences of "
+            f"{acc}; {dropped}; all {c['chr_total']:,} chromosomes have rows")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--assembly", required=True, help="GCA_ or GCF_ accession")
     ap.add_argument("--tolid", default="",
                     help="ToLID of the assembly (fGobNig1); the NGSEP product "
-                         "is named by it. Without it NGSEP is not looked for")
+                         "is named by it. Without it NGSEP is not looked for. "
+                         "Rows of the NGSEP file on sequences that are not in "
+                         "the assembly are dropped")
     ap.add_argument("--sizes", required=True, help="chrom.sizes of the assembly")
     ap.add_argument("--alias", help="chromAlias.txt of the assembly")
     ap.add_argument("--out", required=True, help="output directory")
@@ -368,6 +468,10 @@ def main():
     ap.add_argument("--partner-alias",
                     help="chromAlias.txt of the partner, URL or local file "
                          "(default: its UCSC GenArk hub)")
+    ap.add_argument("--chromosomes",
+                    help="local file with the chromosomes of the assembly, one "
+                         "per line (default: the NCBI sequence report). The "
+                         "NGSEP file is used only when each has a row")
     ap.add_argument("--ported-runs", default=PORTED_RUNS,
                     help="manifest of ported RepeatModeler2 runs, URL or "
                          "local file (default: ported_runs.tsv on GenomeArk)")
@@ -408,6 +512,41 @@ def main():
         names.update(found)
         return len(found)
 
+    def filtered(tool, bed, n_partner):
+        """Apply the rule for a file named by ToLID. Returns the
+        same_sequences statement and an empty string, or an empty statement
+        and the reason why the tool is left out."""
+        chroms = chromosome_names(args.assembly, args.chromosomes)
+        if not chroms:
+            return "", (f"cannot be checked: the chromosomes of {args.assembly} "
+                        "could not be read")
+        c = filter_counts(bed, names, chroms)
+        listing = os.path.join(args.out, f"{tool}.dropped_sequences.tsv")
+        with open(listing, "w") as fh:
+            fh.write("sequence\trows\n")
+            for name, n in sorted(c["dropped"].items()):
+                fh.write(f"{name}\t{n}\n")
+        log(f"  kept {c['kept_rows']:,} rows on {c['kept_names']:,} sequence "
+            f"names of {args.assembly}; {c['dropped_rows']:,} rows on "
+            f"{len(c['dropped']):,} other names ({os.path.basename(listing)}); "
+            f"{c['chr_with_rows']:,} of {c['chr_total']:,} chromosomes have rows")
+        if not c["kept_rows"]:
+            return "", f"holds no sequence of {args.assembly}"
+        if c["unplaced"]:
+            return "", (f"cannot be checked: {len(c['unplaced']):,} chromosome(s) "
+                        f"of {args.assembly} are not in chrom.sizes or the alias "
+                        f"tables (first: {c['unplaced'][0]})")
+        if c["chr_with_rows"] < c["chr_total"]:
+            return "", (f"has rows on {c['chr_with_rows']:,} of the "
+                        f"{c['chr_total']:,} chromosomes of {args.assembly}")
+        if c["dropped"]:
+            drop_other_sequences(bed, names)
+        statement = filter_statement(c, args.assembly)
+        if n_partner:
+            statement += (f"; {n_partner:,} of the kept names are named as in "
+                          f"{partner_label()} and resolved through its alias table")
+        return statement, ""
+
     only = set(args.only.split(",")) if args.only else None
     rows, absent = [], []
     ported = (load_ported(args.ported_runs)
@@ -441,13 +580,21 @@ def main():
         if n_partner:
             log(f"  {n_partner:,} sequence name(s) resolved through the alias "
                 f"table of {partner_label()}")
-        statement = "" if named == args.assembly else sequence_statement(
-            bed, names, args.assembly)
+        if prod["named_by"] == "tolid":
+            statement, why = filtered(tool, bed, n_partner)
+            if not statement:
+                absent.append(tool)
+                log(f"  left out: {os.path.basename(url)} {why}")
+                continue
+            n_partner = 0       # the statement already counts these names
+        else:
+            statement = "" if named == args.assembly else sequence_statement(
+                bed, names, args.assembly)
         if named != args.assembly and not statement:
-            # The product is named by something else than the accession, or
-            # was run on another accession, and some of its sequences are not
-            # this assembly's. Whether every sequence of the assembly was part
-            # of the run cannot be told from the file, so the tool is left out.
+            # The product was run on another accession and some of its
+            # sequences are not this assembly's. Whether every sequence of the
+            # assembly was part of the run cannot be told from the file, so
+            # the tool is left out. A file named by ToLID is handled above.
             absent.append(tool)
             log(f"  left out: {os.path.basename(url)} "
                 + (f"was run on {named}" if port else f"is named by {named!r}")
