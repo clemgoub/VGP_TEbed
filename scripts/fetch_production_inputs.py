@@ -37,7 +37,8 @@ that NCBI pairs with the assembly (or --partner):
 
 It writes the accepted names to <out>/chromAlias.txt, after the lines of
 --alias. Pass that file to `vgptrack build --alias`. The file is written only
-when a name was accepted.
+when a name was accepted. --alias may be that same file: its lines are read
+before it is rewritten.
 
 The NGSEP file is named by ToLID and often holds, beside the sequences of the
 assembly, sequences of another accession. The script keeps the rows on
@@ -248,6 +249,23 @@ def read_text(source):
             return fh.read()
     except (urllib.error.HTTPError, FileNotFoundError):
         return None
+
+
+ADDED_MARK = "added by scripts/fetch_production_inputs.py"
+
+
+def strip_added_names(text):
+    """An alias table without the block this script appended to it earlier.
+
+    The block starts at the comment line that holds ADDED_MARK and runs to the
+    end of the file. Removing it lets the script take its own output as
+    --alias without writing the added names twice.
+    """
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.startswith("#") and ADDED_MARK in line:
+            return "".join(lines[:i])
+    return text
 
 
 def primary_names(sizes, alias):
@@ -623,17 +641,24 @@ def main():
             fh.write("\t".join(r) + "\n")
     if partner["used"]:
         merged = os.path.join(args.out, "chromAlias.txt")
-        with open(merged, "w") as fh:
-            if args.alias:
-                with open(args.alias) as src:
-                    text = src.read()
-                fh.write(text if text.endswith("\n") or not text else text + "\n")
-            fh.write(f"# {len(partner['used'])} name(s) added by "
-                     "scripts/fetch_production_inputs.py from the alias table "
+        # Read --alias before opening the output. --alias can be the file in
+        # <out> itself; the script used to open that file for writing first,
+        # and so lost the assembly's own alias lines.
+        text = ""
+        if args.alias:
+            with open(args.alias) as src:
+                text = strip_added_names(src.read())
+        if text and not text.endswith("\n"):
+            text += "\n"
+        tmp = merged + ".tmp"
+        with open(tmp, "w") as fh:
+            fh.write(text)
+            fh.write(f"# {len(partner['used'])} name(s) {ADDED_MARK} from the alias table "
                      f"of {partner_label()} ({partner['source']}): primary name, "
                      "name in the partner\n")
             for name, primary in sorted(partner["used"].items()):
                 fh.write(f"{primary}\t{name}\n")
+        os.replace(tmp, merged)
         log(f"wrote {merged}: pass it to `vgptrack build --alias`; it adds "
             f"{len(partner['used']):,} name(s) of {partner_label()} to "
             f"{args.alias or 'chrom.sizes'}")
