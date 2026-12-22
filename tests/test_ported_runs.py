@@ -226,6 +226,8 @@ def run_fetch(tmp_path, monkeypatch, assembly, bed_names, manifest, extra=(), fo
     monkeypatch.setattr(fetch, "paired_accession", lambda acc: None)   # no NCBI lookup in a test
     monkeypatch.setattr(fetch, "download", lambda u, dest: "md5")
     monkeypatch.setattr(fetch, "convert", convert)
+    if "--partner-organelles" not in extra:                            # no NCBI lookup either
+        monkeypatch.setattr(fetch, "organelle_names", lambda acc, source=None: set())
     out = tmp_path / "prod"
     monkeypatch.setattr(sys, "argv", ["fetch", "--assembly", assembly, "--sizes", str(sizes), "--out", str(out),
                                       "--only", "rm2", "--ported-runs", manifest, *extra])
@@ -320,6 +322,31 @@ def test_a_partner_name_that_the_hub_lacks_leaves_the_run_out(tmp_path, monkeypa
     rows = run_fetch(tmp_path, monkeypatch, "GCA_000000005.1", ["NC_1.1", "NW_9.1"],
                      str(tmp_path / "absent.tsv"), found_under="GCF_000000005.1",
                      extra=["--alias", HUB_ALIAS, "--partner", "GCF_000000005.1", "--partner-alias", PARTNER_ALIAS])
+    assert rows == []
+
+
+def test_rows_on_an_organelle_of_the_partner_are_dropped(tmp_path, monkeypatch):
+    org = tmp_path / "organelles.txt"
+    org.write_text("# organelles of the partner\nNC_7.1\n")
+    (r,) = run_fetch(tmp_path, monkeypatch, "GCA_000000005.1", ["NC_1.1", "NC_7.1", "CM2.1", "NC_7.1"],
+                     str(tmp_path / "absent.tsv"), found_under="GCF_000000005.1",
+                     extra=["--alias", HUB_ALIAS, "--partner", "GCF_000000005.1", "--partner-alias", PARTNER_ALIAS,
+                            "--partner-organelles", str(org)])
+    assert r["run_accession"] == "GCF_000000005.1"
+    assert "all 2 sequence names of the BED are sequences of GCA_000000005.1" in r["same_sequences"]
+    assert "dropped 2 rows on 1 organelle sequence(s) of GCF_000000005.1" in r["same_sequences"]
+    with open(tmp_path / "prod" / "beds" / "GCA_000000005.1.rm2.bed") as fh:
+        assert [l.split("\t")[0] for l in fh] == ["NC_1.1", "CM2.1"]
+    assert (tmp_path / "prod" / "rm2.dropped_sequences.tsv").read_text() == "sequence\trows\nNC_7.1\t2\n"
+
+
+def test_an_unknown_name_beside_an_organelle_still_leaves_the_run_out(tmp_path, monkeypatch):
+    org = tmp_path / "organelles.txt"
+    org.write_text("NC_7.1\n")
+    rows = run_fetch(tmp_path, monkeypatch, "GCA_000000005.1", ["NC_1.1", "NC_7.1", "NW_9.1"],
+                     str(tmp_path / "absent.tsv"), found_under="GCF_000000005.1",
+                     extra=["--alias", HUB_ALIAS, "--partner", "GCF_000000005.1", "--partner-alias", PARTNER_ALIAS,
+                            "--partner-organelles", str(org)])
     assert rows == []
 
 
