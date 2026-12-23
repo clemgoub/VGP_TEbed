@@ -35,6 +35,13 @@ that NCBI pairs with the assembly (or --partner):
   accepts a name only when a row of that table pairs it, in the genbank and
   refseq columns, with a name the assembly has.
 
+When a run on the partner has rows on an organelle sequence of the partner
+that the assembly lacks (a mitochondrion), the script drops those rows, says
+so in the same_sequences statement and lists them in
+<out>/<tool>.dropped_sequences.tsv. The organelles come from the NCBI sequence
+report of the partner, or from --partner-organelles. Any other unknown name
+still leaves the run out.
+
 It writes the accepted names to <out>/chromAlias.txt, after the lines of
 --alias. Pass that file to `vgptrack build --alias`. The file is written only
 when a name was accepted. --alias may be that same file: its lines are read
@@ -237,6 +244,43 @@ def chromosome_names(acc, source=None):
         log(f"chromosomes of {acc}: NCBI sequence report failed ({e})")
         return None
     return out or None
+
+
+def organelle_names(acc, source=None):
+    """The names of the organelle sequences of *acc* (the mitochondrion, a
+    plastid), or None when they cannot be read. An empty set means that the
+    accession has none.
+
+    *source* is a local file with one name per line. Without it the script
+    reads the NCBI sequence report of *acc* and keeps the GenBank and RefSeq
+    names of the sequences that chromosome_names() sets aside as organelles."""
+    if source:
+        try:
+            with open(source) as fh:
+                return {x for l in fh if l.strip() and not l.startswith("#")
+                        for x in l.rstrip("\n").split("\t") if x}
+        except FileNotFoundError:
+            log(f"organelles of {acc}: no file {source}")
+            return None
+    out, token = set(), None
+    try:
+        while True:
+            url = NCBI + acc + "/sequence_reports?page_size=1000" + (
+                "&page_token=" + urllib.parse.quote(token) if token else "")
+            with http(url) as r:
+                page = json.load(r)
+            for rec in page.get("reports", []):
+                if (rec.get("assigned_molecule_location_type") in ORGANELLE
+                        or rec.get("chr_name") == "MT"):
+                    out.update(x for x in (rec.get("genbank_accession"),
+                                           rec.get("refseq_accession")) if x)
+            token = page.get("next_page_token")
+            if not token:
+                break
+    except (urllib.error.URLError, ValueError) as e:
+        log(f"organelles of {acc}: NCBI sequence report failed ({e})")
+        return None
+    return out
 
 
 def read_text(source):
@@ -486,6 +530,11 @@ def main():
     ap.add_argument("--partner-alias",
                     help="chromAlias.txt of the partner, URL or local file "
                          "(default: its UCSC GenArk hub)")
+    ap.add_argument("--partner-organelles",
+                    help="local file with the organelle sequence names of the "
+                         "partner, one per line (default: its NCBI sequence "
+                         "report). Rows of a run on the partner that sit on "
+                         "them are dropped when the assembly lacks them")
     ap.add_argument("--chromosomes",
                     help="local file with the chromosomes of the assembly, one "
                          "per line (default: the NCBI sequence report). The "
@@ -565,6 +614,38 @@ def main():
                           f"{partner_label()} and resolved through its alias table")
         return statement, ""
 
+    def drop_partner_organelles(tool, bed):
+        """Drop the rows of a run on the partner that sit on organelle
+        sequences of the partner, when no other name of the BED is unknown.
+        The partner can hold a mitochondrion that the assembly lacks.
+        -> a note for the same_sequences statement, or "" when nothing was
+        dropped."""
+        counts = {}
+        with open(bed) as fh:
+            for line in fh:
+                if line.strip() and not line.startswith("#"):
+                    n = line.split("\t", 1)[0]
+                    if n not in names:
+                        counts[n] = counts.get(n, 0) + 1
+        if not counts:
+            return ""
+        if partner.get("organelles") is None:
+            partner["organelles"] = organelle_names(
+                partner_acc(), args.partner_organelles) or set()
+        if not set(counts) <= partner["organelles"]:
+            return ""
+        drop_other_sequences(bed, names)
+        listing = os.path.join(args.out, f"{tool}.dropped_sequences.tsv")
+        with open(listing, "w") as fh:
+            fh.write("sequence\trows\n")
+            for name, n in sorted(counts.items()):
+                fh.write(f"{name}\t{n}\n")
+        note = (f"dropped {sum(counts.values()):,} rows on {len(counts):,} "
+                f"organelle sequence(s) of {partner_label()} that are not in "
+                f"{args.assembly} ({', '.join(sorted(counts))})")
+        log(f"  {note} ({os.path.basename(listing)})")
+        return note
+
     only = set(args.only.split(",")) if args.only else None
     rows, absent = [], []
     ported = (load_ported(args.ported_runs)
@@ -606,8 +687,12 @@ def main():
                 continue
             n_partner = 0       # the statement already counts these names
         else:
+            organelle_note = (drop_partner_organelles(tool, bed)
+                              if file_acc != args.assembly and not port else "")
             statement = "" if named == args.assembly else sequence_statement(
                 bed, names, args.assembly)
+            if statement and organelle_note:
+                statement += "; " + organelle_note
         if named != args.assembly and not statement:
             # The product was run on another accession and some of its
             # sequences are not this assembly's. Whether every sequence of the
